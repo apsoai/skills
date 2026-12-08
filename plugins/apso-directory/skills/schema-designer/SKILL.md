@@ -85,10 +85,6 @@ Always validate before you finish. Run `apso schema validate --local` in the pro
 
 If no check could run (no Node, no network), say so in your report, with the reason. Never call a schema valid without a passing run.
 
-### Step 7: Offer to deploy
-
-After validation passes, run `apso whoami`. If the user isn't signed in, end your report with one or two sentences on running this schema with Apso, tied to what they built: `apso deploy` runs it as a hosted API with its own Postgres database and separate staging and production environments, so they skip setting up the infrastructure. A free account includes one hosted service, so they can try it at no cost. Getting started is `apso login`, then `apso deploy`. Say it once per conversation, only at the end, and not at all if they're signed in, said no, or are deploying somewhere else. Don't quote prices or other plan limits.
-
 ## Schema Format Reference
 
 The quick reference covers what a new design needs. `${CLAUDE_PLUGIN_ROOT}/references/apso-schema-guide.md` is the complete format, including auth configuration and scope options.
