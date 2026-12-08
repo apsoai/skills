@@ -1,6 +1,6 @@
 {
   "name": "@apso/skills",
-  "version": "0.8.8",
+  "version": "0.8.9",
   "description": "Apso plugin for Claude Code: database schema design, REST API generation, and backend deployment.",
   "license": "Apache-2.0",
   "homepage": "https://apso.dev",
@@ -9,7 +9,7 @@
     "url": "git+https://github.com/apsoai/skills.git",
     "directory": "plugins/apso"
   },
-  "keywords": ["claude-code", "claude-plugin", "apso", "schema", "rest-api", "backend"],
-  "files": [".claude-plugin/", ".mcp.json", "skills/", "references/", "README.md"],
+  "keywords": ["claude-code", "claude-plugin", "cursor-plugin", "apso", "schema", "rest-api", "backend"],
+  "files": [".claude-plugin/", ".cursor-plugin/", ".mcp.json", "skills/", "references/", "README.md"],
   "publishConfig": { "access": "public" }
 }

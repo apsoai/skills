@@ -1,0 +1,17 @@
+{
+  "name": "apso",
+  "owner": {
+    "name": "Apso",
+    "url": "https://apso.ai"
+  },
+  "metadata": {
+    "description": "Apso backend tooling for Cursor — schema design, REST API generation, and deployment."
+  },
+  "plugins": [
+    {
+      "name": "apso",
+      "source": "./plugins/apso",
+      "description": "Database schema design patterns, REST API generation, and backend deployment."
+    }
+  ]
+}
