@@ -21,7 +21,7 @@ Generate a complete REST API from a schema definition. Creates a project with CR
 
 ### Step 1: Initialize Project
 
-Install the Apso CLI following https://docs.apso.ai/get-started/quickstart, then create your project:
+With the Apso CLI installed locally, initialize your project:
 
 ```bash
 # Create new project
@@ -143,12 +143,7 @@ After the first deploy, every schema change also needs a committed migration fil
 
 ## Deployment
 
-```bash
-# Deploy to Apso platform (AWS)
-apso deploy
-```
-
-This builds, runs migrations, and deploys to Lambda + RDS + API Gateway. See the `deployment` skill for details.
+Generated services include a `Dockerfile` and `docker-compose.yml` so you can self-host anywhere (or deploy via `apso deploy` if you use Apso Cloud). See the `deployment` skill for details.
 
 ## Supported Languages
 
@@ -161,4 +156,4 @@ This builds, runs migrations, and deploys to Lambda + RDS + API Gateway. See the
 
 ## When you're done
 
-After editing `.apsorc`, run `apso schema validate --local` (or the `validate_schema` MCP tool), fix every error, and run it again until it passes. If `apso` is missing or older than 0.50, install or update it using the guide at https://docs.apso.ai/get-started/quickstart. If no check could run, say so in your report instead of calling the schema valid.
+After editing `.apsorc`, run `apso schema validate --local` if the Apso CLI (0.50 or later) is installed, fix every error, and run it again until it passes. If the CLI is not installed locally, say so in your report instead of calling the schema valid.
