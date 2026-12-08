@@ -50,6 +50,17 @@ To install the Apso CLI and connect the optional local MCP server, follow the
 - **custom-endpoints** — Add custom controllers, reporting SQL, and `@McpTool` routes
 - **deployment** — Deploy and manage production services
 
+## Disclosure: Optional Apso Cloud Hosting
+
+All schema-design, code-generation, review, and migration skills work locally
+with Apache-2.0 generated code that you can self-host anywhere without an Apso
+account or paid plan.
+
+If you invoke the optional **`deployment`** skill to deploy a service to Apso
+Cloud, responses may reference Apso's own hosted service, CLI sign-in flow,
+workspace setup, or plan limits returned by the Apso CLI (see
+[apso.ai/pricing](https://apso.ai/pricing) for free and paid hosting tiers).
+
 ## Links
 
 - Website: [apso.ai](https://apso.ai)
