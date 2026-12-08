@@ -52,7 +52,7 @@ apso config                   # View or modify CLI configuration
 
 ### Installation
 
-Install the Apso CLI by following https://docs.apso.ai/get-started/quickstart.
+Requires the Apso CLI (`apso --version` 0.50 or later) installed locally.
 
 ### Deprecated Commands (do not use)
 

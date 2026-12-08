@@ -79,4 +79,4 @@ OPTIONAL — Project.name has no unique constraint within an org
 
 ## Run the validator first
 
-Before reviewing, run `apso schema validate --local` (or the `validate_schema` MCP tool; see https://docs.apso.ai/get-started/quickstart if `apso` is missing or older than 0.50). Put its errors and warnings in your findings, and spend the review on what a validator can't judge. If it couldn't run, say so in the report.
+Before reviewing, run `apso schema validate --local` if the Apso CLI (0.50 or later) is installed. Put its errors and warnings in your findings, and spend the review on what a validator can't judge. If it couldn't run, say so in the report.

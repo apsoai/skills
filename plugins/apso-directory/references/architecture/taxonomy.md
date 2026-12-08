@@ -40,7 +40,7 @@ Only `name`, `description`, and `category` are used. `category` must be one of: 
 
 ## Held-back tier: ops / solutions (uncategorized)
 
-Two skills are intentionally **left uncategorized**: `deployment` and `billing-subscription`. They belong to a deferred **ops / solutions** enterprise tier that is not part of the four locked buckets yet.
+Two skills are intentionally **left uncategorized**: `deployment` and `billing-subscription`. They belong to a deferred **ops / solutions** category outside the four core schema buckets.
 
 These carry `category: uncategorized` (or omit the key). They are not assigned to `data`/`api`/`auth`/`integrations` because:
 

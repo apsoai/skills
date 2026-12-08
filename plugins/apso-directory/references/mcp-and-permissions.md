@@ -78,7 +78,7 @@ A service has two MCP addresses, one per audience. `B` is the service's base URL
 | | External, `B/mcp` | Internal, `B/mcp/internal` |
 | --- | --- | --- |
 | For | The app's end users and their agents | The owner's team, agents and scripts |
-| Credential | `Authorization: Bearer <token>` from a sign-in provider in the `auth` block | The service's API key in `x-api-key`. On a service hosted by Apso, a team member can also sign in with their Apso account |
+| Credential | `Authorization: Bearer <token>` from a sign-in provider in the `auth` block | The service's API key in the `x-api-key` header |
 | Caller | The signed-in user, under scope and permission rules | A service caller: every tool, no tenant scope, no role check |
 | Exists when | `.apsorc` has an `auth` block and an entity has `mcp` | An entity has `mcp`. No `auth` block needed |
 
@@ -150,18 +150,12 @@ Scopes are not checked: a signed-in user's agent can do everything that user can
 
 ### How the team connects
 
-The team's client calls `B/mcp/internal` with the API key:
-
-```bash
-claude mcp add --transport http my-api http://localhost:3000/mcp/internal --header "x-api-key: YOUR_APSO_API_KEY"
-```
-
-On a service hosted by Apso the client can instead be added with the address alone. It opens the Apso sign-in page, and a member with write access to the service approves it. Either way the caller is a service caller, so treat the address like the key: never hand it to an end user.
+When a user hosts their own generated service, their team's MCP client connects to the service's full `/mcp/internal` URL with the service's `x-api-key` header (configured manually by the user with their own service's address). Treat `/mcp/internal` and its API key as server-side secrets and never expose them to end users.
 
 ## API keys
 
 - The `auth` block is for user sign-in only. Do not write `"provider": "api-key"` and do not suggest it. The provider was removed in 0.49.0, and an `.apsorc` that names it fails at generate.
-- Every generated service has a built-in key check. Set `APSO_API_KEY` in the service's environment and send the key in the `x-api-key` header. A service hosted by Apso gets its keys from the platform's API Keys page.
+- Every generated service has a built-in key check. Set `APSO_API_KEY` in the service's environment and send the key in the `x-api-key` header.
 - There is one kind of API key: a secret held by a server. A caller with a valid key is a service caller. It may call any route, is not tenant-scoped and skips role checks.
 - So a key never goes in browser or mobile code, a `NEXT_PUBLIC_*` variable, or a repository. A browser calls the API with the signed-in user's token or session. If a frontend needs a key-only call, route it through the frontend's own server.
 - The default is no access: a service with no key and no `auth` block answers 401 on every route.

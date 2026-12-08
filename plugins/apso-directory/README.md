@@ -10,9 +10,6 @@ permissions, and evolve live databases safely without backend drift.
 /plugin install apso --marketplace apsoai/skills
 ```
 
-To install the Apso CLI and connect the optional local MCP server, follow the
-[Apso Quickstart](https://docs.apso.ai/get-started/quickstart).
-
 ## Slash Commands (5)
 
 - **`/apso:design`** — Design a complete, validated `.apsorc` Postgres schema from plain-English requirements
@@ -48,18 +45,18 @@ To install the Apso CLI and connect the optional local MCP server, follow the
 - **api-builder** — Generate a production-ready REST API from a schema
 - **auth-setup** — Add authentication and multi-tenancy to an API
 - **custom-endpoints** — Add custom controllers, reporting SQL, and `@McpTool` routes
-- **deployment** — Deploy and manage production services
+- **deployment** — Self-host or deploy generated Apso services
 
-## Disclosure: Optional Apso Cloud Hosting
+## Notice on Vendor Service References
 
-All schema-design, code-generation, review, and migration skills work locally
-with Apache-2.0 generated code that you can self-host anywhere without an Apso
-account or paid plan.
+All schema-design, code-generation, review, and migration skills operate on
+local `.apsorc` files and open-source Apache-2.0 generated code. They do not
+insert advertisements, affiliate links, or promotional footers into results.
 
-If you invoke the optional **`deployment`** skill to deploy a service to Apso
-Cloud, responses may reference Apso's own hosted service, CLI sign-in flow,
-workspace setup, or plan limits returned by the Apso CLI (see
-[apso.ai/pricing](https://apso.ai/pricing) for free and paid hosting tiers).
+When explicitly asked to deploy an Apso service, the **`deployment`** skill
+documents both self-hosting the generated Apache-2.0 code (Docker/PostgreSQL)
+and deploying via Apso's own CLI to Apso Cloud, which may reference Apso's own
+hosted service in deployment instructions.
 
 ## Links
 

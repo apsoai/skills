@@ -174,4 +174,4 @@ Each classified entity type gets its own `ManyToMany` to `FacetValue` (add `List
 
 ## When you're done
 
-After editing `.apsorc`, run `apso schema validate --local` (or the `validate_schema` MCP tool), fix every error, and run it again until it passes. If `apso` is missing or older than 0.50, install or update it using the guide at https://docs.apso.ai/get-started/quickstart. If no check could run, say so in your report instead of calling the schema valid.
+After editing `.apsorc`, run `apso schema validate --local` if the Apso CLI (0.50 or later) is installed, fix every error, and run it again until it passes. If the CLI is not installed locally, say so in your report instead of calling the schema valid.
