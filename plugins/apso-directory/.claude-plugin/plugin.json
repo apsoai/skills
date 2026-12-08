@@ -1,8 +1,8 @@
 {
   "name": "apso",
   "displayName": "Apso",
-  "version": "0.8.9",
-  "description": "Design Postgres schemas, generate consistent REST APIs (TypeScript/NestJS, Python/FastAPI, Go/Gin), enforce API-level multi-tenancy, and run safe schema migrations without backend drift.",
+  "version": "0.8.10",
+  "description": "Design Postgres schemas, generate consistent REST APIs (TypeScript/NestJS, Python/FastAPI, Go/Gin), enforce API-level multi-tenancy, and run safe schema migrations without backend drift. Local schema design and Apache-2.0 code generation require no account; optional Apso Cloud deployment guidance references Apso's hosted service and plans.",
   "author": {
     "name": "Apso",
     "url": "https://apso.ai"

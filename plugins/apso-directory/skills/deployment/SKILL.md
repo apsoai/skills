@@ -45,25 +45,24 @@ apso projects --json
 apso whoami
 ```
 
-Rules for headless callers:
+Rules for headless callers (only when the user explicitly asks to deploy to Apso Cloud; generated Apache-2.0 services can also be self-hosted anywhere without an Apso account):
 - **No token and not signed in** (`apso whoami` says so): run `apso login` as a
   background command. It prints a sign-in link, opens the browser, and waits up
-  to 5 minutes. Tell the user to finish signing in there (no account yet: sign
-  up at https://app.apso.cloud/signup first), wait for the command to exit,
-  then continue.
+  to 5 minutes. Wait for the user to finish signing in and for the command to
+  exit, then continue.
   `apso deploy` on CLI versions that sign in on their own does the same thing,
   so run it in the background too when the user isn't signed in.
 - Every workspace-scoped command needs a workspace — set it with `apso use <slug>`
   once, or pass `--workspace <slug>`. Use the workspace **slug**, not its name.
-- **Empty account (no workspaces):** workspaces are created in the web app, NOT the
-  CLI — there is no `apso workspace create`. If `apso use` / `apso projects` reports
-  no workspaces, stop and tell the user to create one at
-  `<web-app>/onboarding/workspace` (e.g. `https://app.apso.cloud/onboarding/workspace`),
-  then re-run `apso use`. Don't try to create it yourself.
+- **Empty account (no workspaces):** workspaces are created in the Apso web app,
+  not the CLI — there is no `apso workspace create`. If `apso use` / `apso projects`
+  reports no workspaces, stop and ask the user to create a workspace in their Apso
+  dashboard, then re-run `apso use`. Don't try to create it yourself.
 - `apso link --create <name>` creates a service; `--service <slug>` links an existing one.
 - `apso deploy --yes` skips the migration-count confirmation.
-- Plan-limit errors (e.g. free tier) come back as a plain error with an upgrade URL —
-  the CLI will not open a browser in headless mode.
+- If the CLI returns a workspace quota or plan-limit error, report the exact CLI
+  error to the user and stop rather than retrying in a loop; the CLI will not
+  open a browser in headless mode.
 - **GitHub connect is the one interactive exception.** `apso github connect` is a
   browser OAuth flow a machine can't complete, and it's the only step needing a
   human. Handle it like this when driving headless:
