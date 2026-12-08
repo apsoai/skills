@@ -11,7 +11,10 @@ production-ready REST API.
 **Claude Code**
 
 ```bash
-# From the apsoai marketplace
+# One-step install from the apsoai marketplace
+/plugin install apso --marketplace apsoai/skills
+
+# Or via CLI
 claude plugin marketplace add apsoai/skills
 claude plugin install apso
 
