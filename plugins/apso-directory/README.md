@@ -1,8 +1,8 @@
-# Apso — Claude Plugin
+# Apso — Backend API & Postgres Schema Plugin
 
-Database schema design patterns, REST API generation, and backend deployment
-guidance for Apso. Describe what your application manages and get a validated
-`.apsorc` schema and production-ready REST API structure.
+Design Postgres schemas, generate deterministic REST APIs (TypeScript/NestJS,
+Python/FastAPI, Go/Gin), enforce API-level multi-tenancy (`scopeBy`) and role
+permissions, and evolve live databases safely without backend drift.
 
 ## Install
 
@@ -11,7 +11,20 @@ guidance for Apso. Describe what your application manages and get a validated
 ```
 
 To install the Apso CLI and connect the optional local MCP server, follow the
-quickstart guide at https://docs.apso.ai/get-started/quickstart.
+[Apso Quickstart](https://docs.apso.ai/get-started/quickstart).
+
+## Slash Commands (5)
+
+- **`/apso:design`** — Design a complete, validated `.apsorc` Postgres schema from plain-English requirements
+- **`/apso:review`** — Audit an existing `.apsorc` for normalization, missing indexes, tenant isolation (`scopeBy`), and migration risks
+- **`/apso:migrate`** — Plan a safe, zero-data-loss schema change and migration sequence for a live service
+- **`/apso:add-auth`** — Add authentication entities, bring-your-own JWT sign-in, and API-level role permissions
+- **`/apso:add-billing`** — Add Stripe-compatible plans, subscriptions, invoices, payment methods, and usage tracking
+
+## Specialized Agents (2)
+
+- **`backend-architect`** — Designs complete multi-tenant data models and REST API boundaries in `.apsorc`
+- **`schema-auditor`** — Audits `.apsorc` files for tenant isolation gaps, indexing issues, and destructive migration hazards
 
 ## Included Skills (18)
 
@@ -36,3 +49,10 @@ quickstart guide at https://docs.apso.ai/get-started/quickstart.
 - **auth-setup** — Add authentication and multi-tenancy to an API
 - **custom-endpoints** — Add custom controllers, reporting SQL, and `@McpTool` routes
 - **deployment** — Deploy and manage production services
+
+## Links
+
+- Website: [apso.ai](https://apso.ai)
+- Documentation: [docs.apso.ai](https://docs.apso.ai)
+- Support: [apso.ai/contact](https://apso.ai/contact)
+- Privacy Policy: [apso.ai/privacy-policy](https://apso.ai/privacy-policy)

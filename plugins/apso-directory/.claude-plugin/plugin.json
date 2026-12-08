@@ -2,21 +2,27 @@
   "name": "apso",
   "displayName": "Apso",
   "version": "0.8.9",
-  "description": "Database schema design patterns, REST API generation, and backend deployment. Describe what your application manages and get a validated schema and production-ready API.",
+  "description": "Design Postgres schemas, generate consistent REST APIs (TypeScript/NestJS, Python/FastAPI, Go/Gin), enforce API-level multi-tenancy, and run safe schema migrations without backend drift.",
   "author": {
     "name": "Apso",
     "url": "https://apso.ai"
   },
   "homepage": "https://apso.ai",
+  "documentationUrl": "https://docs.apso.ai",
   "repository": "https://github.com/apsoai/skills",
+  "supportUrl": "https://apso.ai/contact",
+  "privacyPolicyUrl": "https://apso.ai/privacy-policy",
   "license": "Apache-2.0",
   "keywords": [
-    "api",
+    "backend",
+    "postgres",
+    "rest-api",
     "database",
     "schema",
-    "backend",
-    "rest-api",
-    "deployment",
-    "mcp"
+    "migrations",
+    "multi-tenancy",
+    "typescript",
+    "fastapi",
+    "golang"
   ]
 }
