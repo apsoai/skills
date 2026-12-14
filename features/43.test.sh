@@ -51,7 +51,8 @@ t43_5() {
   for g in plugins/apso/evals/auth-setup-betterauth/graders/apso-setup-steps.md plugins/apso/evals/api-builder-local/graders/apso-steps.md; do
     grep -qF '`apso test access`' "$g" || { fail 43.5 "$g lacks apso test access"; return; }
   done
-  pass "43.5 graders accept apso test access (eval run: sh scripts/pre-commit-evals.sh auth-setup-betterauth)"
+  sh scripts/pre-commit-evals.sh auth-setup-betterauth || { fail 43.5 "eval auth-setup-betterauth failed"; return; }
+  pass "43.5 graders accept apso test access and the auth-setup-betterauth eval passes"
 }
 t43_6() {
   for f in plugins/apso/.claude-plugin/plugin.json plugins/apso/.cursor-plugin/plugin.json plugins/apso/package.json .claude-plugin/marketplace.json; do
