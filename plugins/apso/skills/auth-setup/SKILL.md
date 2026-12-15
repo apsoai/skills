@@ -146,6 +146,34 @@ curl http://localhost:3001/sessions
 curl http://localhost:3001/verifications
 ```
 
+Then prove the access rules (who may call, `scopeBy`, `permissions`, API keys and MCP tools) on this project's own schema. The command builds the service, starts it on a free port and runs the cases:
+
+```bash
+apso test access
+```
+
+A passing run looks like this (rule lines trimmed; R0 to R29 come from the CLI's rule list):
+
+```
+ok   build
+ok   start
+
+R0   pass     6 cases
+R1   pass     12 cases
+R4   pending  Not built yet (apsoai/cli#206).
+R6   pass     48 cases
+R11  pass     8 cases
+R21  pass     4 cases
+
+Access rules passed. Rule text: https://github.com/apsoai/cli/issues/208
+```
+
+The command exits 1 when any rule fails and prints `Access rules FAILED.` after a `Failed cases:` list. Fix each case listed under `Failed cases:` and run `apso test access` again until it exits 0; do not report access work done before that. A step line starting `FAIL` (such as `FAIL build` or `FAIL start`) with no `Failed cases:` section means no case ran: it is a build, start or database problem to fix first.
+
+- `apso test access` needs `@apso/cli` 0.49.0 or later (check `apso --version`). If `apso` is older, run `npx -y @apso/cli@^0.59 test access`.
+- `--json` prints the result as JSON; `--verbose` prints every case, not only the failures.
+- TypeScript services run on a local PGlite database. Python and Go services use the database in `DATABASE_URL`. The run creates and deletes rows for two test tenants, so `DATABASE_URL` must point at a local database, never a shared or production one.
+
 ## How BetterAuth Stores Credentials
 
 Passwords live in the `account` table, not the `User` table:
@@ -209,7 +237,7 @@ The `auth` block is for user sign-in only. Do not use `provider: "api-key"`: it 
 
 ## Roles, permissions and agent access
 
-Once auth is in place, an entity can restrict operations to roles (`"permissions": { "delete": ["owner"] }`) and serve its routes to the users' own agents as MCP tools (`"mcp": ["read"]`). Both need `@apso/cli` 0.49.0 or later. End users' agents call `/mcp`; the team's own agents call `/mcp/internal` with the API key. Read `${CLAUDE_PLUGIN_ROOT}/references/mcp-and-permissions.md` before you write either key.
+Once auth is in place, an entity can restrict operations to roles (`"permissions": { "delete": ["owner"] }`) and serve its routes to the users' own agents as MCP tools (`"mcp": ["read"]`). Both need `@apso/cli` 0.49.0 or later. End users' agents call `/mcp`; the team's own agents call `/mcp/internal` with the API key. Read `${CLAUDE_PLUGIN_ROOT}/references/mcp-and-permissions.md` before you write either key. After setting `permissions`, `scopeBy` or `mcp`, run `apso test access` (see Step 6) and fix every failed case before you call the work done.
 
 See `auth-entities` skill for schema patterns for each provider.
 
