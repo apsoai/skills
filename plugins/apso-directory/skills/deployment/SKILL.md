@@ -46,9 +46,10 @@ apso deploy
 
 When running CLI commands in non-interactive environments:
 - Set `APSO_NONINTERACTIVE=1` so the CLI never blocks on prompts.
-- Select the workspace with `apso use <workspace-slug>` (or `--workspace <slug>`).
+- Always confirm workspace selection with the user before creating or linking a service — never silently reuse a previously active workspace. Run `apso use --list` (or read the list printed by `apso login`), ask the user which workspace to use when they have more than one, and then run `apso use <workspace-slug>` (or pass `--workspace <slug>`).
 - Link a service with `apso link --workspace <workspace-slug> --service <service-slug>`.
 - Pass `apso deploy --yes --no-wait` to skip interactive confirmations.
+- When describing or confirming a deploy with the user, say it will push the code to GitHub and deploy to Apso Cloud (do not mention underlying AWS services).
 - Inspect status and logs with `apso status` and `apso logs`.
 - If the CLI exits with an authentication, GitHub connection, or quota error, report the exact CLI output to the user and stop rather than retrying in a loop.
 

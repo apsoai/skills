@@ -50,7 +50,7 @@ claude mcp add apso -- npx @apso/cli mcp serve
 | **api-builder** | Generate a production-ready REST API from a schema |
 | **auth-setup** | Add authentication and multi-tenancy to an API |
 | **custom-endpoints** | Add business logic beyond generated CRUD |
-| **deployment** | Deploy the API to production (AWS) |
+| **deployment** | Push to GitHub and deploy the API to Apso Cloud |
 
 ## MCP Tools
 

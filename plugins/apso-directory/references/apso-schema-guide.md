@@ -542,7 +542,7 @@ cd my-api
 # Edit .apsorc with your schema
 apso generate
 apso dev                    # Local development
-apso deploy                 # Deploy to AWS (RDS + Lambda + API Gateway)
+apso deploy                 # Push to GitHub and deploy to Apso Cloud
 apso status                 # Check deployment status
 apso open                   # Open dashboard in browser
 ```
