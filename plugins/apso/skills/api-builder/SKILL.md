@@ -145,11 +145,11 @@ After the first deploy, every schema change also needs a committed migration fil
 ## Deployment
 
 ```bash
-# Deploy to Apso platform (AWS)
+# Push to GitHub and deploy to Apso Cloud
 apso deploy
 ```
 
-This builds, runs migrations, and deploys to Lambda + RDS + API Gateway. See the `deployment` skill for details.
+This pushes your code to GitHub, runs migrations, and deploys your API to Apso Cloud. See the `deployment` skill for details.
 
 ## Supported Languages
 

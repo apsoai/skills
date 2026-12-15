@@ -1,12 +1,12 @@
 ---
 name: deployment
 category: uncategorized
-description: Deploy an API to production. Handles build, database migration, and infrastructure provisioning on AWS. Triggers on "deploy", "deploy to production", "ship it", "go live", "deploy the API", "deploy the backend".
+description: Deploy an API to Apso Cloud. Handles pushing to GitHub, database migrations, and deployment to Apso Cloud. Triggers on "deploy", "deploy to production", "ship it", "go live", "deploy the API", "deploy the backend".
 ---
 
 # Deployment
 
-Deploy your API to production on AWS. Handles the build, database migration, and infrastructure provisioning.
+Deploy your API to Apso Cloud. Pushes your code to GitHub, runs database migrations, and deploys your service to Apso Cloud.
 
 ## Headless / agent usage (READ THIS IF YOU ARE AN AGENT)
 
@@ -22,7 +22,9 @@ export APSO_NONINTERACTIVE=1
 # Auth without a browser: use an API token (from the platform), not the OAuth flow
 apso login --token "$APSO_API_TOKEN"
 
-# Set the active workspace once (or pass --workspace <slug> to each command)
+# List available workspaces so the user can choose one, then set the active workspace
+# (or pass --workspace <slug> to each command)
+apso use --list
 apso use <workspace-slug>
 
 # In the project directory (a .apsorc must exist):
@@ -53,6 +55,14 @@ Rules for headless callers:
   then continue.
   `apso deploy` on CLI versions that sign in on their own does the same thing,
   so run it in the background too when the user isn't signed in.
+- **Always confirm workspace selection with the user before creating or linking a service.**
+  Never silently reuse whatever workspace is already active in `apso whoami` /
+  `~/.apso/config.json`, and never guess a workspace on your own.
+  Unless the user already named a workspace in their prompt (or their account has
+  only one workspace), inspect the workspace list printed by `apso login` or run
+  `apso use --list`, show the user their workspaces (name and slug), ask which
+  workspace to use, and wait for their answer before running `apso use <slug>` or
+  `apso link --workspace <slug>`.
 - Every workspace-scoped command needs a workspace — set it with `apso use <slug>`
   once, or pass `--workspace <slug>`. Use the workspace **slug**, not its name.
 - **Empty account (no workspaces):** workspaces are created in the web app, NOT the
@@ -64,6 +74,10 @@ Rules for headless callers:
 - `apso deploy --yes` skips the migration-count confirmation.
 - Plan-limit errors (e.g. free tier) come back as a plain error with an upgrade URL —
   the CLI will not open a browser in headless mode.
+- **Messaging when describing or confirming a deploy:** Tell the user that
+  deploying will push the code to GitHub (creating a repository if one is not
+  connected yet) and deploy the service to Apso Cloud. Do **not** mention AWS
+  or underlying cloud infrastructure.
 - **GitHub connect is the one interactive exception.** `apso github connect` is a
   browser OAuth flow a machine can't complete, and it's the only step needing a
   human. Handle it like this when driving headless:
@@ -166,14 +180,12 @@ Triggers the build but doesn't wait for completion. Check status with `apso stat
 
 ## What Gets Deployed
 
-The Apso platform provisions:
+Running `apso deploy`:
+- Pushes your generated service code to GitHub (creating a repository if one is not connected yet)
+- Runs your database migrations
+- Builds and deploys your API and managed PostgreSQL database to Apso Cloud
 
-| Component | AWS Service |
-|-----------|------------|
-| API runtime | Lambda |
-| Database | RDS PostgreSQL |
-| API routing | API Gateway |
-| Static assets | S3 + CloudFront |
+When summarizing or asking confirmation before deploying, describe it as pushing to GitHub and deploying to Apso Cloud — do not mention underlying cloud provider services.
 
 ## Post-Deploy
 
@@ -235,7 +247,7 @@ On the first deploy the database is created from the schema. After that, the dep
 |-------------|---------|
 | Local | `apso dev` — Docker Compose, PostgreSQL on localhost |
 | Staging | Deploy to staging for testing before production |
-| Production | `apso deploy` — Full AWS deployment |
+| Production | `apso deploy` — Push to GitHub and deploy to Apso Cloud |
 
 ## Rollback
 
