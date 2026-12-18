@@ -34,14 +34,8 @@ jobs:
       - name: Versions agree
         run: |
           set -euo pipefail
-          pkg=$(jq -r .version package.json)
-          plugin=$(jq -r .version .claude-plugin/plugin.json)
-          market=$(jq -r '.plugins[] | select(.name=="apso") | .version' ../../.claude-plugin/marketplace.json)
-          if [ "$pkg" != "$plugin" ] || [ "$pkg" != "$market" ]; then
-            echo "::error::package.json=$pkg plugin.json=$plugin marketplace.json=$market must agree"
-            exit 1
-          fi
-          echo "VERSION=$pkg" >> "$GITHUB_ENV"
+          VERSION=$(sh ../../scripts/check-versions.sh)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: Publish if new
         run: |
