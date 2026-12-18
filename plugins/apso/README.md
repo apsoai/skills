@@ -65,6 +65,10 @@ When connected as an MCP server, these tools are available:
 | `start_dev_server` | Start local development environment |
 | `deploy_api` | Deploy to production |
 
+## Autogen guard
+
+The plugin adds a `PreToolUse` hook, `hooks/guard-autogen.sh`, that blocks the Edit and Write tools on generated files. In a project with a `.apsorc`, it blocks paths under `src/autogen/`, `app/autogen/`, `autogen/` and `<rootFolder>/autogen/`, because `apso generate` overwrites them. The block message tells the agent to change `.apsorc`, run `apso generate` and put custom code in the `extensions/` directory.
+
 ## Structure
 
 ```
