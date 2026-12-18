@@ -89,8 +89,52 @@ while :; do
 done
 rel=${path#"$dir"/}
 
-# rootFolder from .apsorc, when it is a plain string.
-root=$(sed -n 's/.*"rootFolder"[[:space:]]*:[[:space:]]*"\([^"\\]*\)".*/\1/p' "$dir/.apsorc" 2>/dev/null | sed -n 1p)
+# rootFolder from .apsorc: only a string value of a top-level key, read by a
+# JSON scanner, so the value can start on a later line. The last rootFolder key
+# wins, as in JSON.parse. Any other value type gives no custom root.
+root=$(awk '
+{ s = s $0 "\n" }
+END {
+  n = split(s, ch, "")
+  depth = 0; i = 1; found = 0; root = ""
+  while (i <= n) {
+    c = ch[i]
+    if (c == "\"") {
+      iskey = (depth > 0 && type[depth] == "o" && expect[depth] == "key")
+      isroot = (depth == 1 && type[1] == "o" && key[1] == "rootFolder" && expect[1] == "value")
+      v = ""; i++
+      while (i <= n && ch[i] != "\"") {
+        if (ch[i] == "\\") {
+          e = ch[i + 1]
+          if (e == "\"" || e == "\\" || e == "/") v = v e
+          else v = v "\\" e
+          i += 2
+          continue
+        }
+        v = v ch[i]
+        i++
+      }
+      if (i > n) exit 0
+      i++
+      if (iskey) {
+        key[depth] = v; expect[depth] = "colon"
+        if (depth == 1 && v == "rootFolder") { found = 0; root = "" }
+      } else {
+        if (isroot) { root = v; found = 1 }
+        if (depth > 0) expect[depth] = "after"
+      }
+      continue
+    }
+    if (c == "{") { depth++; type[depth] = "o"; expect[depth] = "key"; key[depth] = "" }
+    else if (c == "[") { depth++; type[depth] = "a"; key[depth] = "" }
+    else if (c == "}" || c == "]") { if (depth > 0) depth-- }
+    else if (c == ":") { if (depth > 0) expect[depth] = "value" }
+    else if (c == ",") { if (depth > 0 && type[depth] == "o") { expect[depth] = "key"; key[depth] = "" } }
+    else if (c != " " && c != "\t" && c != "\r" && c != "\n") { if (depth > 0) expect[depth] = "after" }
+    i++
+  }
+  if (found) print root
+}' "$dir/.apsorc" 2>/dev/null)
 while :; do
   case "$root" in
     ./*) root=${root#./} ;;
@@ -98,16 +142,40 @@ while :; do
     *) break ;;
   esac
 done
+[ "$root" = . ] && root=
+
+# Is the filesystem of $dir case-insensitive? Take the exact entry name of the
+# config file from ls -a, then test a case-swapped spelling that is not listed.
+# If ls -a fails, treat the filesystem as case-sensitive.
+fold=no
+if entries=$(LC_ALL=C ls -a "${dir:-/}" 2>/dev/null); then
+  name=$(printf '%s\n' "$entries" | LC_ALL=C awk 'tolower($0) == ".apsorc" { print; exit }')
+  if [ -n "$name" ]; then
+    swap=$(printf '%s' "$name" | LC_ALL=C tr 'a-zA-Z' 'A-Za-z')
+    if ! printf '%s\n' "$entries" | LC_ALL=C awk -v n="$swap" '$0 == n { f = 1 } END { exit !f }' &&
+      [ -f "$dir/$swap" ]; then
+      fold=yes
+    fi
+  fi
+fi
+# On a case-insensitive filesystem, match on ASCII lower case. The message
+# still shows rel as written and the canonical prefix.
+mrel=$rel
+mroot=$root
+if [ "$fold" = yes ]; then
+  mrel=$(printf '%s' "$rel" | LC_ALL=C tr 'A-Z' 'a-z')
+  mroot=$(printf '%s' "$root" | LC_ALL=C tr 'A-Z' 'a-z')
+fi
 
 # The generated prefixes, and the directory that holds the matched autogen/.
 gen=none
-case "$rel" in
+case "$mrel" in
   src/autogen/*) gen=src/ ;;
   app/autogen/*) gen=app/ ;;
   autogen/*) gen= ;;
 esac
 if [ "$gen" = none ] && [ -n "$root" ]; then
-  case "$rel" in "$root"/autogen/*) gen="$root/" ;; esac
+  case "$mrel" in "$mroot"/autogen/*) gen="$root/" ;; esac
 fi
 [ "$gen" = none ] && exit 0
 
