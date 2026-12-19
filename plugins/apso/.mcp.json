@@ -3,7 +3,7 @@
     "apso": {
       "command": "npx",
       "args": [
-        "@apso/cli@^0.59",
+        "@apso/cli@^1.4",
         "mcp",
         "serve"
       ],
