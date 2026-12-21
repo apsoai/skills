@@ -12,7 +12,8 @@ Add reliable event emission to an Apso service. The goal is one invariant:
 Getting this right is mostly about *durability* (the event must not be lost if the
 process dies) and *taste* (which events to emit, and what shape they take). This skill
 covers both. The mechanism is language-agnostic; the worked example is TypeScript /
-TypeORM (the reference Apso target). Python/SQLAlchemy and Go/GORM mirror it — see Related Work.
+TypeORM (the reference Apso target). For Python/SQLAlchemy, Step 8 installs and wires
+`apso-domain-events`. Go/GORM mirrors it — see Related Work.
 
 > **The durable spine + delivery is a LIBRARY, not generated code.** The engine ships as
 > [`@apso/domain-events`](https://github.com/apsoai/apso-packages) (per the [Apso Distribution
@@ -222,6 +223,144 @@ You normally don't write delivery code — pick a destination via env and set it
 **Division of labor: the library owns the mechanism + transports; you own the contract and
 the semantic events.**
 
+### Step 8: Wire it up (Python)
+
+The Python engine ships as [`apso-domain-events`](https://pypi.org/project/apso-domain-events/) on PyPI
+(source: `python/packages/domain-events` in apsoai/apso-packages). The steps mirror Step 7. Install
+and wire the library; do not write the outbox model, the session hook or the relay yourself.
+
+1. **Signal in `.apsorc`** — the same `emitEvents` flags as Step 7, step 1.
+
+2. **Generate the manifest** — `apso generate` writes `app/autogen/events/event_emitting_entities.py`
+   from the `.apsorc` `emitEvents` flags. It exports `EVENT_EMITTING_ENTITIES` (the opted-in model
+   classes). No engine code is generated.
+
+3. **Install the library** — the relay needs a sync Postgres driver, and the template has only `asyncpg`:
+   ```bash
+   pip install 'apso-domain-events~=0.1.0' 'psycopg[binary]'
+   ```
+   Webhook delivery needs no extra. Add an extra only for the destination you use: `[kafka]`
+   (confluent-kafka), `[aws]` (boto3, for SQS and EventBridge) or `[fastapi]`, for example
+   `pip install 'apso-domain-events[aws]~=0.1.0'`. A local `pip install` does not reach a new
+   deploy, so also add `"apso-domain-events~=0.1.0"` and `"psycopg[binary]"` (with any extra you
+   use) to the `dependencies` list in `pyproject.toml`.
+
+4. **Wire it** — in `app/main.py`:
+   ```python
+   import os
+   from contextlib import asynccontextmanager
+
+   from fastapi import FastAPI
+   from sqlalchemy import create_engine
+
+   from apso_domain_events import Base as DomainEventsBase
+   from apso_domain_events import register_domain_events
+
+   from app.autogen.events.event_emitting_entities import EVENT_EMITTING_ENTITIES
+   from app.database import DATABASE_URL, Base, engine
+   from app.extensions.events_mapper import AppEventMapper
+
+   # The relay reads and updates events with a sync Session, so it gets its own
+   # sync engine on the same database. The app keeps its AsyncEngine.
+   sync_engine = create_engine(DATABASE_URL.replace("+asyncpg", "+psycopg"))
+
+   # Module level: this runs one time for each process.
+   events = register_domain_events(
+       sync_engine,
+       entities=EVENT_EMITTING_ENTITIES,
+       mapper=AppEventMapper(),
+       poll_interval=5.0,
+   )
+
+
+   @asynccontextmanager
+   async def lifespan(app: FastAPI):
+       async with engine.begin() as conn:
+           if os.getenv("DATABASE_SYNC", "false").lower() == "true":
+               await conn.run_sync(Base.metadata.create_all)
+           # The events table. Remove this line when an Alembic migration creates it.
+           await conn.run_sync(DomainEventsBase.metadata.create_all)
+       events.relay.start()
+       yield
+       await events.relay.stop()
+       await engine.dispose()
+       sync_engine.dispose()
+   ```
+   - **Sync engine.** The relay uses a sync `Session` from `sessionmaker(bind=...)`, so
+     `register_domain_events` gets a sync `Engine` or `sessionmaker`, not the template's
+     `AsyncEngine` from `app/database.py`. Capture is a global `Session` `before_flush` listener, so
+     writes through the app's `AsyncSession` still emit.
+   - **Poller in the lifespan.** The template's `app/main.py` sets `lifespan=`. The library's `app=` option adds
+     `on_event` startup and shutdown handlers, and FastAPI does not call `app=` startup handlers when
+     the app sets `lifespan`. So do not pass `app=`. Start
+     the poller with `events.relay.start()` and stop it with `await events.relay.stop()` inside the
+     lifespan, and stop it before `await engine.dispose()`.
+   - **Register one time.** Call `register_domain_events` one time for each process. Each call adds one
+     more global listener, so a second call writes every event twice, and `relay.stop()` does not
+     remove the listener. Tests remove it with `unregister_capture(events.capture_listener)`.
+
+5. **Create the `events` table** — the table must exist before the relay starts. Either create it from
+   `apso_domain_events.Base.metadata` in the lifespan (above), or use an Alembic migration: in
+   `alembic/env.py` set `target_metadata = [Base.metadata, DomainEventsBase.metadata]`, then run
+   `alembic revision --autogenerate -m "add events table"` and `alembic upgrade head`.
+
+6. **Configure delivery (env)** — the same names as Step 5: `EVENTS_DESTINATION=webhook`,
+   `EVENTS_WEBHOOK_URL=…`, `EVENTS_WEBHOOK_SECRET=whsec_…`. Kafka uses `EVENTS_KAFKA_BROKERS` and
+   `EVENTS_KAFKA_TOPIC`; SQS and EventBridge use `AWS_REGION` with `EVENTS_SQS_QUEUE_URL` or
+   `EVENTS_EVENTBRIDGE_BUS`.
+
+7. **Customize the contract** — subclass `DefaultDomainEventMapper` and pass it as `mapper=` (above):
+   ```python
+   # app/extensions/events_mapper.py
+   from apso_domain_events import DefaultDomainEventMapper
+
+   # The public payload fields for each entity. An entity not listed sends only its id.
+   PUBLIC_FIELDS = {
+       "Order": ("id", "status", "total"),
+   }
+
+
+   class AppEventMapper(DefaultDomainEventMapper):
+       def event_type(self, entity_name: str, action: str) -> str:
+           return super().event_type(entity_name, action)  # "order.created"
+
+       def to_payload(self, entity, action: str):
+           columns = super().to_payload(entity, action)
+           fields = PUBLIC_FIELDS.get(type(entity).__name__, ("id",))
+           return {name: columns.get(name) for name in fields}
+   ```
+   `to_payload` runs in `before_flush`, before the INSERT. So a `created` payload has no
+   database-generated `id` (the CLI makes integer ids autoincrement) and no server default. When
+   consumers need the id in the payload, set it in Python before `add`, for example `Order(id=uuid.uuid4(), ...)`. A
+   column `default=uuid.uuid4` runs at the INSERT, too late for the payload.
+
+   Emit a **semantic event** with `session.add(DomainEvent(...))` in the same session as the state
+   change, before the one commit. The generated service methods commit inside
+   (`await self.db.commit()`), so a semantic event goes in `app/extensions/` code that owns the
+   commit, not around a generated service call:
+   ```python
+   # app/extensions/orders.py
+   from apso_domain_events import DomainEvent
+   from sqlalchemy.ext.asyncio import AsyncSession
+
+   from app.autogen.models.order import Order
+
+
+   async def fulfill_order(session: AsyncSession, order_id) -> Order:
+       order = await session.get(Order, order_id)
+       order.status = "fulfilled"
+       session.add(DomainEvent(type="order.fulfilled", payload={"id": str(order.id)}))
+       await session.commit()  # the state change and both events commit together
+       return order
+   ```
+   The flush also writes the lifecycle `order.updated` event, because `Order` is opted in.
+
+**SQLAlchemy caveat (the Python form of the raw `QueryBuilder` caveat in Step 2):** bulk
+`Query.update()`, `Query.delete()` and Core `execute()` skip the `before_flush` hook and write no
+event. ORM-enabled `session.execute(update(...))` and `session.execute(delete(...))` skip the hook too.
+Change those rows through the ORM session (load, change, flush), or add the event explicitly with
+`session.add(DomainEvent(...))` in the same transaction.
+
 ## Quick Reference
 
 - **Durability lever:** events are written in the *same transaction* as the state change. The library guarantees this; everything else is secondary.
@@ -236,7 +375,8 @@ the semantic events.**
 
 - **`@apso/domain-events`** (TypeScript) — the engine this skill installs: [apsoai/apso-packages](https://github.com/apsoai/apso-packages) (`typescript/packages/domain-events`).
 - **CLI manifest** — `apso generate` emits `EVENT_EMITTING_ENTITIES` instead of the engine ([apsoai/cli#91](https://github.com/apsoai/cli/issues/91)). Supersedes the earlier generated-engine approach (cli#79/#80).
-- **Python / SQLAlchemy** and **Go / GORM** — sibling libraries in the same monorepo (`python/packages/domain-events`, `go/domainevents`); same contract, language-idiomatic same-txn hooks. Tracked at apsoai/cli#81 / #82.
+- **Python / SQLAlchemy** — [`apso-domain-events`](https://pypi.org/project/apso-domain-events/) on PyPI (`python/packages/domain-events` in the same monorepo); Step 8 installs and wires it. Tracked at apsoai/cli#81.
+- **Go / GORM** — sibling library in the same monorepo (`go/domainevents`); same contract, language-idiomatic same-txn hooks. Tracked at apsoai/cli#82.
 - Architecture rationale: [Apso Distribution Model](../../references/architecture/distribution-model.md).
 
 ## Related Skills
