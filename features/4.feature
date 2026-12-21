@@ -53,6 +53,6 @@ Feature: Wire domain events into a Go service with the go/domainevents library
   Scenario: [4.7] Write opted-in Go entities and semantic events inside db.Transaction
     Given the user asks for "order.created" and "order.paid" events in a Go service
     When the agent answers with the domain-events skill
-    Then the response contains "db.Transaction("
+    Then the response calls "db.Transaction(" or "db.WithContext(ctx).Transaction("
     And the response writes the "order.paid" event with "tx.Create" inside the same "db.Transaction" as the status change
     And the response says that consumers dedupe on the event "id"
