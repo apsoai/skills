@@ -1,6 +1,7 @@
 #!/bin/sh
 # Checks for features/12.feature. One check per scenario, named by its ID.
-# Run from the repo root: sh features/12.test.sh
+# Run from the repo root: sh features/12.test.sh [12.<k> ...]
+# features/test_12.py runs each scenario as one unittest case.
 # Set SKIP_12_9=1 to skip the LLM eval in 12.9.
 cd "$(dirname "$0")/.." || exit 1
 fails=0
@@ -273,5 +274,15 @@ EOF
   pass "12.10 The skill introduction agrees with the three-layer model"
 }
 
-t12_1; t12_2; t12_3; t12_4; t12_5; t12_6; t12_7; t12_8; t12_9; t12_10
+# With arguments such as "12.3", run only those scenarios.
+if [ "$#" -gt 0 ]; then
+  for id in "$@"; do
+    case "$id" in
+      12.[0-9]|12.10) "t12_${id#12.}" ;;
+      *) fail "$id" "unknown scenario ID" ;;
+    esac
+  done
+else
+  t12_1; t12_2; t12_3; t12_4; t12_5; t12_6; t12_7; t12_8; t12_9; t12_10
+fi
 [ "$fails" -eq 0 ]
