@@ -1,16 +1,16 @@
 ---
 name: custom-endpoints
 category: api
-description: Add custom business logic endpoints beyond generated CRUD, or replace a generated endpoint with a hand-written one, including report, dashboard and stats endpoints that run hand-written SQL. Extension controllers, services, middleware, and interceptors. Use before writing any SQL query for an Apso service. Also covers exposing routes to AI agents as MCP tools: `@McpTool` on a hand-written route and `mcp` on an entity. Triggers on "MCP tool", "agent-callable", "let agents call", "expose to agents", "add custom endpoint", "business logic", "custom API route", "extend the API", "add webhook", "replace generated endpoint", "override CRUD", "custom controller", "Stripe-shaped API", "reporting endpoint", "write the SQL", "aggregate query", "dashboard stats".
+description: Add custom business logic endpoints beyond generated CRUD, or replace a generated endpoint with a hand-written one, including report, dashboard and stats endpoints that run hand-written SQL. Extension controllers, services, middleware, and interceptors. Use before writing any SQL query for an Apso service. Also covers exposing routes to AI agents as MCP tools: `@McpTool` on a hand-written route and `mcp` on an entity. Triggers on "MCP tool", "agent-callable", "let agents call", "expose to agents", "add custom endpoint", "business logic", "custom API route", "extend the API", "add webhook", "replace generated endpoint", "override CRUD", "custom controller", "Stripe-shaped API", "reporting endpoint", "write the SQL", "aggregate query", "dashboard stats", "layer naming", "domain layer", "where does this code go".
 ---
 
 # Custom Endpoints
 
-Add business logic beyond generated CRUD. Custom controllers and services go in `src/extensions/` and survive code regeneration.
+Add business logic beyond generated CRUD. Nest adapters (controllers, modules and the providers they call) go in `src/extensions/`. Framework-free business logic and ports go in `src/domain/`. Both survive code regeneration.
 
 ## How Extensions Work
 
-Generated code lives in `src/autogen/`. Custom code lives in `src/extensions/`. When you run `apso generate`, everything in `autogen/` is overwritten. Everything in `extensions/` is preserved.
+Generated code lives in `src/autogen/`. Hand-written Nest adapters live in `src/extensions/`, and framework-free business logic and ports live in `src/domain/`. `apso generate` overwrites only `autogen/` and preserves `extensions/` and `domain/`.
 
 ```
 src/
@@ -20,13 +20,48 @@ src/
       Project.service.ts
       Project.controller.ts
       Project.module.ts
-  extensions/        ← Your custom code (safe to edit)
+  domain/            ← Your business logic and ports (safe to edit, no @nestjs imports)
+    payments/
+      payment.connector.ts    (port: an interface)
+  extensions/        ← Your Nest adapters (safe to edit)
     Project/
       Project.controller.ts   (adds custom endpoints)
-      Project.service.ts      (adds business logic)
+      Project.service.ts      (Nest provider the controller calls)
 ```
 
 The generated module automatically imports extension controllers and services when they exist.
+
+## Layers and Naming
+
+An Apso service has three layers. Put each piece of code in the layer whose litmus test it passes. Read [Layer naming](../../references/architecture/layer-naming.md) for the reasons and a worked payments example.
+
+| Layer | What lives here | How to name it | Litmus test |
+|-------|-----------------|----------------|-------------|
+| `autogen/` | Entities, DTOs, `*.service.ts` CRUD providers, controllers and modules. Regenerated from `.apsorc` by `apso generate`. Never edited by hand. | Whatever the generator emits: `Project.entity.ts`, `Project.service.ts`, `Project.module.ts`. | Would `apso generate` recreate this file? Then change `.apsorc`, not the file. |
+| `domain/` | Framework-free business logic and ports. A port is an interface, and its concrete adapter lives in `extensions/`. Imports nothing from `@nestjs/*` and uses no request or response object. Runs unchanged behind a CLI, a queue or a test. | By role: `payment.connector.ts`, `fulfillment.router.ts`, `invoice.port.ts`, `refund.policy.ts`, `ledger.gateway.ts`. | Could this run without Nest/HTTP? If yes, it goes in `domain/`. Code that needs Nest or HTTP goes in `extensions/`. |
+| `extensions/` | Nest adapters that wire the core to the API and survive regeneration: controllers, modules, guards, interceptors, filters, serializers and mappers, plus the `@Injectable()` providers they call. The concrete adapter for a `domain/` port goes here, such as the Stripe class that implements `PaymentConnector`. | Nest suffixes: `Project.controller.ts`, `Project.service.ts`, `Project.module.ts`, `tenant.guard.ts`. A port adapter keeps its port's role: `stripe-payment.connector.ts`. | Does it translate between Nest or HTTP and the layers below it? |
+
+### Three meanings of "service"
+
+In one codebase the word "service" can mean three things:
+
+1. A generated data service: `src/autogen/Project/Project.service.ts`, the CRUD provider that `apso generate` writes from `.apsorc`.
+2. A domain service: hand-written business rules, such as "charge the card, then mark the invoice paid".
+3. Any NestJS provider: a class marked `@Injectable()` and registered in a module.
+
+`*.service.ts` is reserved for a NestJS `@Injectable()` provider, which covers meanings 1 and 3. Name domain code by its role, with one of these suffixes:
+
+| Suffix | Use it for |
+|--------|-----------|
+| `Connector` | A port to an outside system, such as Stripe or an email sender |
+| `Gateway` | A port to your own data store or to the Apso API |
+| `Router` | Code that picks which connector or policy handles a request |
+| `Policy` | A pure rule, such as a refund window or a plan limit |
+| `Port` | Any other interface that the domain depends on |
+
+A file or class in `domain/` never uses the suffix `Service`, except the cross-entity domain service below. Write `PaymentConnector`, not `PaymentService`. "Apso service" still means the deployed API as a whole.
+
+Exception: a cross-entity domain service is allowed in `domain/` and may use the suffix `Service` when it coordinates several entities in one business operation. For example, `CheckoutService` in `src/domain/checkout.service.ts` reserves stock, prices the cart and creates the order. The path `domain/` tells it apart from a generated data service, and it still imports nothing from `@nestjs/*`. Prefer a role name when one is clearer, such as `PricingPolicy` for the price rules alone.
 
 ## Pattern 1: Custom Action Endpoint
 
@@ -278,20 +313,60 @@ generated controller (NestJS / Gin) or by registration order (FastAPI).
 
 ## Extension Structure
 
-Keep extension files mirroring the entity structure:
+Keep extension files mirroring the entity structure. Domain code sits beside `autogen/` and `extensions/`:
 
 ```
+src/autogen/                      ← Generated from .apsorc (NEVER edit)
+  Project/
+    Project.service.ts            ← Generated CRUD provider
+src/domain/                       ← Framework-free: no @nestjs imports
+  payments/
+    payment.connector.ts          ← Port: interface PaymentConnector
+    refund.policy.ts              ← Pure rule
 src/extensions/
   Project/
-    Project.controller.ts   ← Custom endpoints
-    Project.service.ts      ← Business logic
+    Project.controller.ts         ← Custom endpoints
+    Project.service.ts            ← Nest provider the controller calls
+  Payment/
+    stripe-payment.connector.ts   ← Adapter: implements PaymentConnector
   User/
     User.controller.ts
     User.service.ts
   Webhook/
-    Webhook.controller.ts   ← External integrations
+    Webhook.controller.ts         ← External integrations
   common/
-    decorators/             ← Custom decorators
-    interceptors/           ← Response transformation
-    pipes/                  ← Input validation
+    decorators/                   ← Custom decorators
+    interceptors/                 ← Response transformation
+    pipes/                        ← Input validation
+```
+
+The port in `domain/` is a plain interface:
+
+```typescript
+// src/domain/payments/payment.connector.ts
+export interface PaymentConnector {
+  charge(customerId: string, amountCents: number, idempotencyKey: string): Promise<{ chargeId: string }>;
+}
+```
+
+Its Nest adapter in `extensions/` implements it:
+
+```typescript
+// src/extensions/Payment/stripe-payment.connector.ts
+import { Injectable } from '@nestjs/common';
+import Stripe from 'stripe';
+import { PaymentConnector } from '../../domain/payments/payment.connector';
+
+@Injectable()
+export class StripePaymentConnector implements PaymentConnector {
+  constructor(private readonly stripe: Stripe) {}
+
+  async charge(customerId: string, amountCents: number, idempotencyKey: string) {
+    const intent = await this.stripe.paymentIntents.create(
+      { customer: customerId, amount: amountCents, currency: 'usd', confirm: true },
+      { idempotencyKey },
+    );
+    return { chargeId: intent.id };
+  }
+}
 ```
