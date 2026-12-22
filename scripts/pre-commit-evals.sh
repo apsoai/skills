@@ -15,7 +15,13 @@
 if [ $# -eq 0 ]; then [ "$CLAUDECODE" = 1 ] && [ -z "$SKIP_EVALS" ] || exit 0; fi
 cd "$(git rev-parse --show-toplevel)" || exit 1
 E=plugins/apso/evals
-staged=$(git diff --cached --name-only -- plugins/apso/skills plugins/apso/references $E)
+# Compare with origin/main when a PR branch merges its base.
+eval_base=
+if merge_head=$(git rev-parse --verify --quiet MERGE_HEAD) &&
+   [ "$merge_head" = "$(git rev-parse --verify --quiet refs/remotes/origin/main)" ]; then
+  eval_base=$merge_head
+fi
+staged=$(git diff --cached --name-only ${eval_base:+"$eval_base"} -- plugins/apso/skills plugins/apso/references "$E")
 [ -n "$staged" ] || [ $# -gt 0 ] || exit 0
 if [ -n "$APSO_CLI_BIN" ]; then cli="node $APSO_CLI_BIN"; else cli="npx -y @apso/cli@latest"; fi
 run() { claude plugin eval plugins/apso --runs 1 --ablation none --trust-plugin --allow-tools Write --no-publish --threshold 1 --keep-temp "$@"; }

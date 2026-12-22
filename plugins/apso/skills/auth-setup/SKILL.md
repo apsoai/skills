@@ -170,7 +170,7 @@ Access rules passed. Rule text: https://github.com/apsoai/cli/issues/208
 
 The command exits 1 when any rule fails and prints `Access rules FAILED.` after a `Failed cases:` list. Fix each case listed under `Failed cases:` and run `apso test access` again until it exits 0; do not report access work done before that. A step line starting `FAIL` (such as `FAIL build` or `FAIL start`) with no `Failed cases:` section means no case ran: it is a build, start or database problem to fix first.
 
-- `apso test access` needs `@apso/cli` 0.49.0 or later (check `apso --version`). If `apso` is older, run `npx -y @apso/cli@^0.59 test access`.
+- `apso test access` needs `@apso/cli` 0.49.0 or later (check `apso --version`). If `apso` is older, run `npx -y @apso/cli@^1.4 test access`.
 - `--json` prints the result as JSON; `--verbose` prints every case, not only the failures.
 - TypeScript services run on a local PGlite database. Python and Go services use the database in `DATABASE_URL`. The run creates and deletes rows for two test tenants, so `DATABASE_URL` must point at a local database, never a shared or production one.
 
@@ -244,4 +244,4 @@ See `auth-entities` skill for schema patterns for each provider.
 
 ## When you're done
 
-After editing `.apsorc`, run `apso schema validate --local` (or the `validate_schema` MCP tool), fix every error, and run it again until it passes. If `apso` is missing or older than 0.50, run `npx -y @apso/cli@^0.59 schema validate --local`. If no check could run, say so in your report instead of calling the schema valid.
+After editing `.apsorc`, run `apso schema validate --local` (or the `validate_schema` MCP tool), fix every error, and run it again until it passes. If `apso` is missing or older than 0.50, run `npx -y @apso/cli@^1.4 schema validate --local`. If no check could run, say so in your report instead of calling the schema valid.
