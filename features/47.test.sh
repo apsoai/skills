@@ -1,6 +1,7 @@
 #!/bin/sh
 # Checks for features/47.feature. One check per scenario, named by its ID.
-# Run from the repo root: sh features/47.test.sh
+# Run from the repo root: sh features/47.test.sh [47.N ...]
+# With scenario IDs, only those checks run. features/47.test.mjs runs each one.
 cd "$(dirname "$0")/.." || exit 1
 ROOT=$(pwd)
 fails=0
@@ -146,5 +147,14 @@ t47_8() {
   case "$err" in *::error::*) ;; *) fail 47.8 "stderr lacks ::error::"; return ;; esac
   pass "47.8 the version check fails on a shared version that is not X.Y.Z"
 }
-t47_1; t47_2; t47_3; t47_4; t47_5; t47_6; t47_7; t47_8
+if [ "$#" -gt 0 ]; then
+  for id in "$@"; do
+    case "$id" in
+      47.[1-8]) "t47_${id#47.}" ;;
+      *) fail "$id" "unknown scenario ID" ;;
+    esac
+  done
+else
+  t47_1; t47_2; t47_3; t47_4; t47_5; t47_6; t47_7; t47_8
+fi
 [ "$fails" -eq 0 ]
