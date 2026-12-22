@@ -17,12 +17,21 @@ die() {
 
 command -v jq >/dev/null 2>&1 || die "jq is required"
 
-pkg=$(jq -r '.version' "$PKG") || die "cannot read $PKG"
-plugin=$(jq -r '.version' "$PLUGIN") || die "cannot read $PLUGIN"
-cursor=$(jq -r '.version' "$CURSOR") || die "cannot read $CURSOR"
+read_version() {
+  # A suffix preserves trailing newlines when the shell captures jq output.
+  jq -r "$1 | tostring + \"x\"" "$2" || die "cannot read $2"
+}
+
+pkg=$(read_version '.version' "$PKG") || exit 1
+plugin=$(read_version '.version' "$PLUGIN") || exit 1
+cursor=$(read_version '.version' "$CURSOR") || exit 1
 count=$(jq '[.plugins[]? | select(.name == "apso")] | length' "$MARKET") || die "cannot read $MARKET"
 [ "$count" = "1" ] || die "marketplace.json has $count apso entries, want 1"
-market=$(jq -r '.plugins[] | select(.name == "apso") | .version' "$MARKET") || die "cannot read $MARKET"
+market=$(read_version '.plugins[] | select(.name == "apso") | .version' "$MARKET") || exit 1
+pkg=${pkg%x}
+plugin=${plugin%x}
+cursor=${cursor%x}
+market=${market%x}
 
 if [ "$pkg" != "$plugin" ] || [ "$pkg" != "$cursor" ] || [ "$pkg" != "$market" ]; then
   die "package.json=$pkg plugin.json=$plugin cursor plugin.json=$cursor marketplace.json=$market must agree"

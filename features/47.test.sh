@@ -139,12 +139,15 @@ t47_7() {
 t47_8() {
   d="$TMP/t47_8"
   version_tree "$d" || { fail 47.8 "no scripts/check-versions.sh to copy"; return; }
-  for f in plugins/apso/.claude-plugin/plugin.json plugins/apso/.cursor-plugin/plugin.json plugins/apso/package.json .claude-plugin/marketplace.json; do
-    set_version "$d" "$f" 0.8.12-rc.1
+  with_newline=$(printf '0.8.12\nx')
+  for invalid in 0.8.12-rc.1 "${with_newline%x}"; do
+    for f in plugins/apso/.claude-plugin/plugin.json plugins/apso/.cursor-plugin/plugin.json plugins/apso/package.json .claude-plugin/marketplace.json; do
+      set_version "$d" "$f" "$invalid"
+    done
+    run_check "$d"
+    [ "$rc" -eq 1 ] || { fail 47.8 "exit $rc, want 1"; return; }
+    case "$err" in *::error::*) ;; *) fail 47.8 "stderr lacks ::error::"; return ;; esac
   done
-  run_check "$d"
-  [ "$rc" -eq 1 ] || { fail 47.8 "exit $rc, want 1"; return; }
-  case "$err" in *::error::*) ;; *) fail 47.8 "stderr lacks ::error::"; return ;; esac
   pass "47.8 the version check fails on a shared version that is not X.Y.Z"
 }
 if [ "$#" -gt 0 ]; then
