@@ -1,7 +1,7 @@
 ---
 name: domain-events
 category: integrations
-description: Add reliable event emission to a service — transactional outbox, CRUD-lifecycle events, semantic transition events, and config-selected delivery (webhook/Kafka/SQS/EventBridge). Installs and wires the @apso/domain-events library. Triggers on "emit events", "event triggering", "domain events", "publish events on change", "transactional outbox", "webhook events", "no silent writes".
+description: Add reliable event emission to a service — transactional outbox, CRUD-lifecycle events, semantic transition events, and config-selected delivery (webhook/Kafka/SQS/EventBridge). Installs and wires the @apso/domain-events library (TypeScript) or the go/domainevents library (Go / GORM). Triggers on "emit events", "event triggering", "domain events", "publish events on change", "transactional outbox", "webhook events", "no silent writes".
 ---
 
 # Domain Events
@@ -12,7 +12,8 @@ Add reliable event emission to an Apso service. The goal is one invariant:
 Getting this right is mostly about *durability* (the event must not be lost if the
 process dies) and *taste* (which events to emit, and what shape they take). This skill
 covers both. The mechanism is language-agnostic; the worked example is TypeScript /
-TypeORM (the reference Apso target). Python/SQLAlchemy and Go/GORM mirror it — see Related Work.
+TypeORM (the reference Apso target). Go/GORM has its own steps in Step 8. Python/SQLAlchemy
+mirrors it — see Related Work.
 
 > **The durable spine + delivery is a LIBRARY, not generated code.** The engine ships as
 > [`@apso/domain-events`](https://github.com/apsoai/apso-packages) (per the [Apso Distribution
@@ -23,6 +24,9 @@ TypeORM (the reference Apso target). Python/SQLAlchemy and Go/GORM mirror it —
 > — it never reimplements the engine** (the library is the consistency anchor). Your job is
 > the *contract* (the mapper) and *semantic* events; delivery is env config. Steps 2–5 are the
 > conceptual model behind the library — read them to understand it; Step 7 is what you actually do.
+> For a **Go / GORM** service the library is
+> [`github.com/apsoai/apso-packages/go/domainevents`](https://github.com/apsoai/apso-packages/tree/main/go/domainevents),
+> the manifest is `EventEmittingModels`, and **Step 8** is what you do.
 
 ## What You Get
 
@@ -222,6 +226,112 @@ You normally don't write delivery code — pick a destination via env and set it
 **Division of labor: the library owns the mechanism + transports; you own the contract and
 the semantic events.**
 
+### Step 8: Wire it up (Go)
+
+For a Go / Gin / GORM service, install the Go library `go/domainevents` and register it
+with the CLI manifest. **Never reimplement the engine in Go: do not write an outbox struct,
+a GORM model hook (`AfterCreate`, `AfterUpdate`, `AfterSave`, `AfterDelete`), a
+`db.Callback()` registration or a relay.** The library contains them. Step 7 is for
+TypeScript only: in a Go answer, do not name or install the npm package. Steps 2 to 5 are
+the model; in Go the library uses GORM callbacks in place of a TypeORM subscriber.
+
+1. **Signal in `.apsorc`**: opt entities in with `emitEvents`, as in Step 7, item 1.
+
+2. **Generate the manifest**: `apso generate` writes `autogen/events/event_emitting_entities.go`
+   (package `events`, import `app/autogen/events`). It exports `EventEmittingModels` (the
+   opted-in model values) and `EventEmittingEntityNames`. No engine code is generated.
+
+3. **Install the library**:
+   ```bash
+   go get github.com/apsoai/apso-packages/go/domainevents@v0.1.0
+   go mod tidy
+   ```
+   The library needs Go 1.24 and `gorm.io/gorm` v1.31.1 or later. If `go.mod` declares
+   older versions (the Go service template pins GORM v1.30.0), `go get` raises them.
+
+4. **Register it** in `cmd/main.go`, once, after `gorm.Open` and before the routes:
+   ```go
+   import (
+       "app/autogen/events"
+       "github.com/apsoai/apso-packages/go/domainevents"
+   )
+
+   handle, err := domainevents.Register(db, domainevents.Options{
+       Entities:    events.EventEmittingModels,
+       AutoMigrate: true, // creates the events table
+   })
+   if err != nil {
+       log.Fatalf("domain events: %v", err)
+   }
+
+   // … routes, srv.ListenAndServe in a goroutine …
+
+   <-quit // the template waits here for SIGINT or SIGTERM
+   if err := srv.Shutdown(shutdownCtx); err != nil {
+       log.Printf("Server forced to shutdown: %v", err)
+   }
+   handle.Stop() // stops the relay poller and waits for it to exit
+   ```
+   Call `handle.Stop()` in the shutdown path, after the signal wait. Do not rely on
+   `defer handle.Stop()` alone: a deferred call does not run after `log.Fatal` or
+   `os.Exit`, or when SIGTERM ends a process that has no signal handler. Optional
+   `Options` fields: `Mapper` (your contract, item 7), `PollInterval` (default 5s) and
+   `ProcessLimit` (rows per drain, default 50).
+
+5. **Configure delivery (env)**: the same variables as TypeScript. `EVENTS_DESTINATION=webhook`
+   with `EVENTS_WEBHOOK_URL` and `EVENTS_WEBHOOK_SECRET=whsec_…`; `kafka` with
+   `EVENTS_KAFKA_BROKERS` and `EVENTS_KAFKA_TOPIC`; `sqs` with `AWS_REGION` and
+   `EVENTS_SQS_QUEUE_URL`; `eventbridge` with `AWS_REGION` and `EVENTS_EVENTBRIDGE_BUS`. A
+   comma list fans out. An unknown `EVENTS_DESTINATION` value makes `Register` return an
+   error. If it is unset, nothing is delivered and events stay `pending`.
+
+6. **Write opted-in entities inside `db.Transaction`**:
+   ```go
+   err := db.Transaction(func(tx *gorm.DB) error {
+       return tx.Create(&order).Error
+   })
+   ```
+   Reason: v0.1.0 writes the event row after GORM commits its default transaction. A plain
+   `db.Create` or `db.Save` is not atomic with its event: the order can commit and the
+   event insert can then fail. Inside `db.Transaction`, a failed event insert rolls the
+   order back. The generated CRUD services write outside a transaction
+   (`s.db.WithContext(ctx).Create(&item)`), so they have this gap until a fixed library
+   release. Wrap each write that must not lose its event.
+
+7. **Customize the contract and emit semantic events**: implement the `domainevents.Mapper`
+   interface (`EventType(entityName, action string) string` and
+   `ToPayload(entity any, action string) any`) and pass it as `Options.Mapper`. Write a
+   semantic event with `tx.Create` inside the same `db.Transaction` as the state change:
+   ```go
+   err := db.Transaction(func(tx *gorm.DB) error {
+       if err := tx.Model(&order).Update("status", "paid").Error; err != nil {
+           return err // also emits the lifecycle event order.updated
+       }
+       payload, err := json.Marshal(map[string]any{"orderId": order.ID, "total": order.Total})
+       if err != nil {
+           return err
+       }
+       return tx.Create(&domainevents.DomainEvent{Type: "order.paid", Payload: payload}).Error
+   })
+   ```
+   The library sets the event `id` (a uuid). Delivery is at least once, so consumers
+   dedupe on the event `id`.
+
+**Go caveats** (from `go/domainevents/capture.go`):
+- Raw SQL through `Exec` or `Raw` emits no event. Emit explicitly on those paths, with
+  `tx.Create(&domainevents.DomainEvent{...})` in the same transaction.
+- A bulk `Model(&Order{}).Where(...).Updates(...)` or `Where(...).Delete(&Order{})` emits
+  one event whose payload is the `Model(...)` value, not one event for each matched row.
+  That value is often an empty `Order` with no id. The generated Delete handlers use this
+  form. Load the rows and save or delete them one by one, or emit explicitly.
+- Do not use `Session{SkipHooks: true}` on an opted-in entity. The library callback still
+  runs, but the event insert inherits `SkipHooks`, so `DomainEvent.BeforeCreate` does not
+  set the `id`. The insert then fails or stores an empty id.
+- Go compiles the Kafka (`segmentio/kafka-go`) and AWS SDK v2 packages into every binary,
+  also a webhook-only binary. The library calls them only for an active destination.
+  (TypeScript loads them only when they are activated.)
+- Call `Register` once for each `*gorm.DB` that writes opted-in entities.
+
 ## Quick Reference
 
 - **Durability lever:** events are written in the *same transaction* as the state change. The library guarantees this; everything else is secondary.
@@ -231,12 +341,14 @@ the semantic events.**
 - **Delivery is env config** (`EVENTS_DESTINATION`), not code.
 - **Document the raw-query bypass**; register per DataSource if multiple.
 - **Install + wire the library — never hand-reimplement the engine.**
+- **Go:** `go get github.com/apsoai/apso-packages/go/domainevents@v0.1.0`, then `domainevents.Register(db, domainevents.Options{Entities: events.EventEmittingModels})`, write opted-in entities inside `db.Transaction`, and call `handle.Stop()` on shutdown (Step 8).
 
 ## Related Work
 
 - **`@apso/domain-events`** (TypeScript) — the engine this skill installs: [apsoai/apso-packages](https://github.com/apsoai/apso-packages) (`typescript/packages/domain-events`).
 - **CLI manifest** — `apso generate` emits `EVENT_EMITTING_ENTITIES` instead of the engine ([apsoai/cli#91](https://github.com/apsoai/cli/issues/91)). Supersedes the earlier generated-engine approach (cli#79/#80).
-- **Python / SQLAlchemy** and **Go / GORM** — sibling libraries in the same monorepo (`python/packages/domain-events`, `go/domainevents`); same contract, language-idiomatic same-txn hooks. Tracked at apsoai/cli#81 / #82.
+- **Go / GORM** — `github.com/apsoai/apso-packages/go/domainevents` (tag `go/domainevents/v0.1.0`), wired in Step 8 with the CLI manifest `EventEmittingModels` (apsoai/cli#82).
+- **Python / SQLAlchemy** — sibling library in the same monorepo (`python/packages/domain-events`); same contract, language-idiomatic same-txn hooks. Tracked at apsoai/cli#81.
 - Architecture rationale: [Apso Distribution Model](../../references/architecture/distribution-model.md).
 
 ## Related Skills
