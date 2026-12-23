@@ -122,6 +122,7 @@ The `.apsorc` file is a JSON file in the project root. The CLI finds it by searc
 | `name` | `string` | _(required)_ | Entity name in PascalCase. |
 | `created_at` | `boolean` | `false` | Add `created_at` timestamp column. |
 | `updated_at` | `boolean` | `false` | Add `updated_at` timestamp column. |
+| `appendOnly` | `boolean` | `false` | Generate create and read operations only. Omit update and delete routes (`PATCH`, `PUT`, `DELETE`) and service methods. |
 | `primaryKeyType` | `"serial" \| "uuid"` | `"serial"` | Primary key generation strategy. |
 | `fields` | `Field[]` | `[]` | Array of field definitions. |
 | `indexes` | `Index[]` | `[]` | Composite indexes. |
@@ -130,6 +131,12 @@ The `.apsorc` file is a JSON file in the project root. The CLI finds it by searc
 | `scopeOptions` | `ScopeOptions` | _(defaults)_ | Scope enforcement behavior. |
 | `permissions` | `{ read?, create?, update?, delete?: string[] }` | _(none)_ | Roles allowed per operation. See `mcp-and-permissions.md`. |
 | `mcp` | `true \| ("read" \| "create" \| "update" \| "delete")[]` | _(off)_ | Serve the entity's routes as MCP tools. See `mcp-and-permissions.md`. |
+
+### Write-once entities
+
+For audit logs, signed records, and ledger entries, set `appendOnly: true` instead of using empty `permissions.update` and `permissions.delete` lists. Keep `created_at` and omit `updated_at`. Keep `scopeBy` and the direct tenant column on each tenant-owned entity.
+
+The flag controls generated code. To prevent changes through direct SQL, restrict database privileges or use a database trigger.
 
 ### ScopeBy
 
