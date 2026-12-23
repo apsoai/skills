@@ -58,6 +58,8 @@ Set `appendOnly: true` on `ActivityLog` and `ChangeRecord` instead of setting `p
 
 Apso generates create and read operations. It omits update and delete routes and service methods. Direct SQL can still change rows. Use separate database controls, such as revoking `UPDATE` and `DELETE` from the application role.
 
+Run `apso schema validate` and `apso schema lint`. Lint accepts an append-only record without `updated_at`. Use `RESTRICT` or `NO ACTION` on the record's foreign keys. See [Create a write-once entity](https://docs.apso.ai/schema/entities#create-a-write-once-entity).
+
 ## Pattern 3: Activity Log
 
 A dedicated entity that records every significant action in the system.

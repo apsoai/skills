@@ -29,7 +29,7 @@ src/
       Project.service.ts      (Nest provider the controller calls)
 ```
 
-The generated module automatically imports extension controllers and services when they exist.
+Register extension controllers and providers in a NestJS module. Import that module in the application module.
 
 ## Layers and Naming
 
@@ -67,30 +67,38 @@ Exception: a cross-entity domain service is allowed in `domain/` and may use the
 
 Add a non-CRUD action to an entity (archive, publish, assign, clone).
 
+Use `@Scoped('Project')` to apply the tenant check to the custom route. Apply the operation permission separately. Use `ProjectScopedRepository` for the queries and writes. Import `GuardsModule` in the extension module.
+
+This example assumes that `Project` has a numeric ID, a text `status` field, a tenant scope, and operation permissions.
+
 ```typescript
 // src/extensions/Project/Project.controller.ts
-import { Controller, Post, Param, Body, Req } from '@nestjs/common';
+import { Body, Controller, Param, ParseIntPipe, Post } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { Permission, Scoped } from '../../autogen/guards';
+import { ProjectExtensionService } from './Project.service';
 
 @ApiTags('projects')
 @Controller('projects')
+@Scoped('Project')
 export class ProjectExtensionController {
   constructor(private readonly projectService: ProjectExtensionService) {}
 
   @Post(':id/archive')
+  @Permission('project:update', 'owner')
   @ApiOperation({ summary: 'Archive a project' })
-  async archive(@Param('id') id: string, @Req() req) {
-    return this.projectService.archive(id, req.organizationId);
+  async archive(@Param('id', ParseIntPipe) id: number) {
+    return this.projectService.archive(id);
   }
 
   @Post(':id/clone')
+  @Permission('project:create', 'owner')
   @ApiOperation({ summary: 'Copy a project (not its tasks)' })
   async clone(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body() body: { name: string },
-    @Req() req,
   ) {
-    return this.projectService.clone(id, body.name, req.organizationId);
+    return this.projectService.clone(id, body.name);
   }
 }
 ```
@@ -98,60 +106,55 @@ export class ProjectExtensionController {
 ```typescript
 // src/extensions/Project/Project.service.ts
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { Project } from '../autogen/Project/Project.entity';
+import { ProjectScopedRepository } from '../../autogen/guards';
 
 @Injectable()
 export class ProjectExtensionService {
-  constructor(
-    @InjectRepository(Project)
-    private readonly projectRepo: Repository<Project>,
-  ) {}
+  constructor(private readonly projects: ProjectScopedRepository) {}
 
-  // Extension code bypasses the generated scopeBy filter. Put the caller's
-  // organizationId in every where clause, or any caller can read or change
-  // another tenant's row by guessing its id.
-  async archive(id: string, organizationId: string) {
-    const project = await this.projectRepo.findOne({ where: { id, organizationId } });
+  async archive(id: number) {
+    const project = await this.projects.findOne({ where: { id } });
     if (!project) throw new NotFoundException();
     project.status = 'archived';
-    return this.projectRepo.save(project);
+    return this.projects.save(project);
   }
 
-  async clone(id: string, newName: string, organizationId: string) {
-    // Don't load relations here: spreading a loaded `tasks` array into the copy
-    // and saving it would re-point the original tasks at the new project.
-    const project = await this.projectRepo.findOne({ where: { id, organizationId } });
+  async clone(id: number, newName: string) {
+    const project = await this.projects.findOne({ where: { id } });
     if (!project) throw new NotFoundException();
-
-    const cloned = this.projectRepo.create({
-      ...project,
-      id: undefined,
-      name: newName,
-      created_at: undefined,
-      updated_at: undefined,
-    });
-    return this.projectRepo.save(cloned);
+    return this.projects.save({ name: newName, status: project.status });
   }
 }
 ```
 
 ## Pattern 2: Aggregation Endpoint
 
-Return computed data (counts, stats, summaries). Compute several counts over one table in one query with `FILTER`, not one round trip each.
+Use one `FILTER` query to count rows in several categories. For raw SQL, import `ScopeWhere` and require a direct tenant value from its verified filter. Use a raw repository only for the SQL query.
 
 ```typescript
+import { ForbiddenException, Get } from '@nestjs/common';
+import { Permission, Scoped, ScopeWhere } from '../../autogen/guards';
+
+function requireOrganizationId(where: { organizationId?: unknown }): string | number {
+  const id = where.organizationId;
+  if (typeof id !== 'number' && (typeof id !== 'string' || !id)) {
+    throw new ForbiddenException('An organization scope is required');
+  }
+  return id;
+}
+
 @Get('stats')
+@Scoped('Project')
+@Permission('project:read', 'owner')
 @ApiOperation({ summary: 'Get project statistics' })
-async getStats(@Req() req) {
-  const [row] = await this.projectRepo.query(
+async getStats(@ScopeWhere() where: { organizationId?: unknown }) {
+  const [row] = await this.rawProjects.query(
     `SELECT count(*) AS total,
             count(*) FILTER (WHERE status = 'active') AS active,
             count(*) FILTER (WHERE status = 'archived') AS archived
      FROM project
      WHERE "organizationId" = $1`,
-    [req.organizationId],
+    [requireOrganizationId(where)],
   );
   // count() is a bigint, which the driver returns as a string.
   return { total: Number(row.total), active: Number(row.active), archived: Number(row.archived) };
@@ -164,19 +167,16 @@ Process multiple records in one request.
 
 ```typescript
 @Post('bulk/archive')
+@Scoped('Project')
+@Permission('project:update', 'owner')
 @ApiOperation({ summary: 'Archive multiple projects' })
-async bulkArchive(@Body() body: { ids: string[] }, @Req() req) {
-  const result = await this.projectRepo
-    .createQueryBuilder()
-    .update()
-    .set({ status: 'archived' })
-    .whereInIds(body.ids)
-    .andWhere('"organizationId" = :org', { org: req.organizationId })
-    .execute();
-  // Report what changed: ids from another tenant or already deleted are skipped.
+async bulkArchive(@Body() body: { ids: number[] }) {
+  const result = await this.projects.update({ id: In(body.ids) }, { status: 'archived' });
   return { archived: result.affected ?? 0 };
 }
 ```
+
+Import `In` from TypeORM and use the scoped repository from Pattern 1.
 
 ## Pattern 4: Webhook Receiver
 
@@ -206,9 +206,11 @@ Access child resources through the parent URL.
 ```typescript
 // GET /projects/:projectId/tasks
 @Get(':projectId/tasks')
-async getProjectTasks(@Param('projectId') projectId: string, @Req() req) {
-  return this.taskRepo.find({
-    where: { projectId, organizationId: req.organizationId },
+@Scoped('Project', { key: { projectId: 'id' } })
+@Permission('task:read', 'owner')
+async getProjectTasks(@Param('projectId', ParseIntPipe) projectId: number) {
+  return this.tasks.find({
+    where: { projectId },
     order: { created_at: 'DESC', id: 'DESC' },
     take: 50,
   });
@@ -216,17 +218,17 @@ async getProjectTasks(@Param('projectId') projectId: string, @Req() req) {
 
 // POST /projects/:projectId/tasks
 @Post(':projectId/tasks')
+@Scoped('Project', { key: { projectId: 'id' } })
+@Permission('task:create', 'owner')
 async createProjectTask(
-  @Param('projectId') projectId: string,
+  @Param('projectId', ParseIntPipe) projectId: number,
   @Body() body: CreateTaskDto,
-  @Req() req,
 ) {
-  // The project must belong to the caller's tenant before a task can join it.
-  const project = await this.projectRepo.findOne({ where: { id: projectId, organizationId: req.organizationId } });
-  if (!project) throw new NotFoundException();
-  return this.taskRepo.save({ ...body, projectId, organizationId: req.organizationId });
+  return this.tasks.save({ ...body, projectId });
 }
 ```
+
+Inject `TaskScopedRepository` as `tasks`. The route checks the parent scope. The repository applies the task scope to the operation.
 
 ## Pattern 6: Report Query (hand-written SQL)
 
@@ -236,23 +238,28 @@ When a report joins or aggregates across tables, write one SQL query and run it 
 // Every project with its open task count and logged hours, including
 // projects with neither.
 @Get('report')
-async report(@Req() req) {
-  return this.projectRepo.query(
+@Scoped('Project')
+@Permission('project:read', 'owner')
+async report(@ScopeWhere() where: { organizationId?: unknown }) {
+  return this.rawProjects.query(
     `SELECT p.id, p.name,
             (SELECT count(*) FROM task t
-              WHERE t."projectId" = p.id AND t.status <> 'done') AS "openTasks",
+              WHERE t."projectId" = p.id
+                AND t."organizationId" = p."organizationId"
+                AND t.status <> 'done') AS "openTasks",
             coalesce((SELECT sum(e.hours) FROM time_entry e
-              WHERE e."projectId" = p.id), 0) AS hours
+              WHERE e."projectId" = p.id
+                AND e."organizationId" = p."organizationId"), 0) AS hours
      FROM project p
      WHERE p."organizationId" = $1
      ORDER BY p.name, p.id`,
-    [req.organizationId],
+    [requireOrganizationId(where)],
   );
 }
 ```
 
 - Pass every value as a `$n` parameter; never build SQL with string interpolation.
-- Filter the root table by `req.organizationId`. Raw SQL skips the generated `scopeBy` filter.
+- Use the verified tenant value from Pattern 2. Scope each tenant-owned table in the SQL query.
 - Quote camelCase columns (`"projectId"`) and the `"user"` table. Tables are snake_case (`time_entry`).
 - Aggregate each child table in its own subquery. Joining `task` and `time_entry` to `project` in one `FROM` and summing multiplies the rows.
 - End every `ORDER BY` with a unique column so pages and ties are stable.
@@ -272,19 +279,21 @@ export class ApproveInvoiceDto {
 }
 
 @Post(':id/approve')
+@Scoped('Invoice')
+@Permission('invoice:approve', 'owner')
 @ApiOperation({ summary: 'Approve an invoice' })
 @McpTool({
   name: 'approve_invoice',
   description: 'Approve one invoice by id and record a note. Fails if the invoice is already approved.',
 })
-approve(@Param('id') id: string, @Body() dto: ApproveInvoiceDto, @Req() req) {
-  return this.invoiceService.approve(id, dto.note, req.organizationId);
+approve(@Param('id', ParseIntPipe) id: number, @Body() dto: ApproveInvoiceDto) {
+  return this.invoiceService.approve(id, dto.note);
 }
 ```
 
 - Give the tool a snake_case `name` and a `description` that tells an agent what the call does and when it fails.
 - Type the body with a DTO class whose fields have `@ApiProperty`. The app fails at start-up on `@Body() body: any` or an inline type such as `{ note: string }`.
-- A tool call runs through the same guards as a REST call. The service still filters by `req.organizationId` itself, as in Pattern 1.
+- A tool call runs through the same guards as a REST call. Use `InvoiceScopedRepository` in the service, as in Pattern 1.
 - To expose an entity's generated CRUD routes, set `"mcp": true` or `"mcp": ["read"]` on the entity in `.apsorc`. Do not hand-write those.
 
 ## Replacing a generated endpoint (not just adding)

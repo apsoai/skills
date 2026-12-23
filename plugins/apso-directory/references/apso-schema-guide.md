@@ -128,9 +128,9 @@ The `.apsorc` file is a JSON file in the project root. The CLI finds it by searc
 
 ### Write-once entities
 
-For audit logs, signed records, and ledger entries, set `appendOnly: true` instead of using empty `permissions.update` and `permissions.delete` lists. Keep `created_at` and omit `updated_at`. Keep `scopeBy` and the direct tenant column on each tenant-owned entity.
+Set `appendOnly: true` for audit logs, signed records, and ledger entries. Keep `created_at` and omit `updated_at`. Keep `scopeBy` and the direct tenant column on each tenant-owned entity.
 
-The flag controls generated code. To prevent changes through direct SQL, restrict database privileges or use a database trigger.
+Run `apso schema validate` and `apso schema lint`. Lint accepts an append-only entity without `updated_at`. It warns if you set `"updated_at": true`. For SQL-level protection, give the runtime role read and insert privileges on the table. See [Create a write-once entity](https://docs.apso.ai/schema/entities#create-a-write-once-entity).
 
 ### ScopeBy
 
@@ -150,7 +150,7 @@ Every value is a column on the entity itself. Don't write a nested path such as 
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `bypassRoles` | `string[]` | `[]` | Roles that skip the scope guard. A TypeScript service with auth still filters direct scope fields for them, so don't use this for cross-tenant admin access. |
+| `bypassRoles` | `string[]` | `[]` | Roles authorized to skip tenant scope on this entity. Generated routes still check operation permissions. |
 
 `bypassRoles` is the only key `scopeOptions` takes. The keys that used to limit the scope to some operations, or to leave the tenant unset on create, were removed in `@apso/cli` 0.49.0, and `apso generate` and `apso schema validate` refuse a schema that sets them. The tenant on a write always comes from the caller, and the scope covers every operation.
 
@@ -183,7 +183,12 @@ Every value is a column on the entity itself. Don't write a nested path such as 
 | `length` | `number` | _(none)_ | Max length for text fields. |
 | `precision` | `number` | _(none)_ | Total digits for decimal fields. |
 | `scale` | `number` | _(none)_ | Decimal places for decimal fields. |
-| `values` | `string[]` | _(none)_ | Allowed values for enum fields. |
+| `values` | `string[]` | _(none)_ | Allowed labels for an enum or allowed strings on a text field. |
+| `min`, `max` | `number` | _(none)_ | Inclusive bounds on `integer`, `float`, `decimal`, and `numeric`. |
+| `minLength`, `maxLength` | `integer` | _(none)_ | Length bounds on `text`, `varchar`, and `string`. |
+| `checkName` | `string` | Generated | Name of the database check for a field with one or more shorthands. |
+
+Field shorthands add database checks and validate create and update requests. Use a named entity `checks` entry for SQL rules that compare columns. Run `apso schema lint` to check column references. See [Add check constraints](https://docs.apso.ai/schema/entities#add-check-constraints).
 | `is_email` | `boolean` | `false` | Email validation hint. |
 
 ### Field Types
@@ -262,6 +267,9 @@ Relationships are defined in a separate top-level `relationships` array.
 | `nullable` | `boolean` | `false` | Whether the FK column allows NULL. |
 | `bi_directional` | `boolean` | `true` for OneToMany/ManyToOne, `false` otherwise | Whether to generate inverse navigation. Self-references are always one-directional. |
 | `cascadeDelete` | `boolean` | `false` | CASCADE on delete. |
+| `cascadeInsert` | `boolean` | `false` | Create a child and a new parent in one REST request. Set it on the ManyToOne or its OneToMany inverse. |
+
+Enable `cascadeInsert` only for callers authorized to create both records. The child route authorizes both inserts. Use an existing parent if that parent has tenant scope or permissions. See [Create a child and a new parent](https://docs.apso.ai/schema/relationships#create-a-child-and-a-new-parent-in-one-request).
 | `index` | `boolean` | `false` | Index the FK column. |
 | `joinTableName` | `string` | _(auto)_ | Custom join table name for ManyToMany. |
 | `joinColumnName` | `string` | _(auto)_ | ManyToMany: custom FK column name in the join table. ManyToOne, OneToMany, OneToOne: the foreign key column's own name, such as `project_id`; the property stays `projectId`. TypeScript only for a foreign key. |
