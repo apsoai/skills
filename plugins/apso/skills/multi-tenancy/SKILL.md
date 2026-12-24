@@ -157,11 +157,11 @@ The scope covers every operation, and the tenant on a write always comes from th
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `bypassRoles` | `[]` | Roles that skip the scope guard. In a TypeScript service with auth, direct scope fields are still filtered for these roles. |
+| `bypassRoles` | `[]` | Roles authorized to skip tenant scope on this entity. Generated routes still check operation permissions. |
 
 ### Common Configurations
 
-**Admin access across tenants**: don't use `bypassRoles` for this. A TypeScript service with auth still filters direct scope fields for every role. Build support views as a separate endpoint or service, and tell the user.
+**Admin access across tenants:** list only roles authorized for every tenant's rows on this entity. Set those roles through the auth provider. Keep the operation permissions for each role.
 
 **No other options**: `bypassRoles` is the only key `scopeOptions` takes. The keys that limited the scope to some operations or left the tenant unset on create were removed in `@apso/cli` 0.49.0, and `apso schema validate` fails a schema that sets them.
 

@@ -1,16 +1,16 @@
 ---
 name: custom-endpoints
 category: api
-description: Add custom business logic endpoints beyond generated CRUD, or replace a generated endpoint with a hand-written one, including report, dashboard and stats endpoints that run hand-written SQL. Extension controllers, services, middleware, and interceptors. Use before writing any SQL query for an Apso service. Also covers exposing routes to AI agents as MCP tools: `@McpTool` on a hand-written route and `mcp` on an entity. Triggers on "MCP tool", "agent-callable", "let agents call", "expose to agents", "add custom endpoint", "business logic", "custom API route", "extend the API", "add webhook", "replace generated endpoint", "override CRUD", "custom controller", "Stripe-shaped API", "reporting endpoint", "write the SQL", "aggregate query", "dashboard stats".
+description: Add custom business logic endpoints beyond generated CRUD, or replace a generated endpoint with a hand-written one, including report, dashboard and stats endpoints that run hand-written SQL. Extension controllers, services, middleware, and interceptors. Use before writing any SQL query for an Apso service. Also covers exposing routes to AI agents as MCP tools: `@McpTool` on a hand-written route and `mcp` on an entity. Triggers on "MCP tool", "agent-callable", "let agents call", "expose to agents", "add custom endpoint", "business logic", "custom API route", "extend the API", "add webhook", "replace generated endpoint", "override CRUD", "custom controller", "Stripe-shaped API", "reporting endpoint", "write the SQL", "aggregate query", "dashboard stats", "layer naming", "domain layer", "where does this code go".
 ---
 
 # Custom Endpoints
 
-Add business logic beyond generated CRUD. Custom controllers and services go in `src/extensions/` and survive code regeneration.
+Add business logic beyond generated CRUD. Nest adapters (controllers, modules and the providers they call) go in `src/extensions/`. Framework-free business logic and ports go in `src/domain/`. Both survive code regeneration.
 
 ## How Extensions Work
 
-Generated code lives in `src/autogen/`. Custom code lives in `src/extensions/`. When you run `apso generate`, everything in `autogen/` is overwritten. Everything in `extensions/` is preserved.
+Generated code lives in `src/autogen/`. Hand-written Nest adapters live in `src/extensions/`, and framework-free business logic and ports live in `src/domain/`. `apso generate` overwrites only `autogen/` and preserves `extensions/` and `domain/`.
 
 ```
 src/
@@ -20,42 +20,85 @@ src/
       Project.service.ts
       Project.controller.ts
       Project.module.ts
-  extensions/        ← Your custom code (safe to edit)
+  domain/            ← Your business logic and ports (safe to edit, no @nestjs imports)
+    payments/
+      payment.connector.ts    (port: an interface)
+  extensions/        ← Your Nest adapters (safe to edit)
     Project/
       Project.controller.ts   (adds custom endpoints)
-      Project.service.ts      (adds business logic)
+      Project.service.ts      (Nest provider the controller calls)
 ```
 
-The generated module automatically imports extension controllers and services when they exist.
+Register extension controllers and providers in a NestJS module. Import that module in the application module.
+
+## Layers and Naming
+
+An Apso service has three layers. Put each piece of code in the layer whose litmus test it passes. Read [Layer naming](../../references/architecture/layer-naming.md) for the reasons and a worked payments example.
+
+| Layer | What lives here | How to name it | Litmus test |
+|-------|-----------------|----------------|-------------|
+| `autogen/` | Entities, DTOs, `*.service.ts` CRUD providers, controllers and modules. Regenerated from `.apsorc` by `apso generate`. Never edited by hand. | Whatever the generator emits: `Project.entity.ts`, `Project.service.ts`, `Project.module.ts`. | Would `apso generate` recreate this file? Then change `.apsorc`, not the file. |
+| `domain/` | Framework-free business logic and ports. A port is an interface, and its concrete adapter lives in `extensions/`. Imports nothing from `@nestjs/*` and uses no request or response object. Runs unchanged behind a CLI, a queue or a test. | By role: `payment.connector.ts`, `fulfillment.router.ts`, `invoice.port.ts`, `refund.policy.ts`, `ledger.gateway.ts`. | Could this run without Nest/HTTP? If yes, it goes in `domain/`. Code that needs Nest or HTTP goes in `extensions/`. |
+| `extensions/` | Nest adapters that wire the core to the API and survive regeneration: controllers, modules, guards, interceptors, filters, serializers and mappers, plus the `@Injectable()` providers they call. The concrete adapter for a `domain/` port goes here, such as the Stripe class that implements `PaymentConnector`. | Nest suffixes: `Project.controller.ts`, `Project.service.ts`, `Project.module.ts`, `tenant.guard.ts`. A port adapter keeps its port's role: `stripe-payment.connector.ts`. | Does it translate between Nest or HTTP and the layers below it? |
+
+### Three meanings of "service"
+
+In one codebase the word "service" can mean three things:
+
+1. A generated data service: `src/autogen/Project/Project.service.ts`, the CRUD provider that `apso generate` writes from `.apsorc`.
+2. A domain service: hand-written business rules, such as "charge the card, then mark the invoice paid".
+3. Any NestJS provider: a class marked `@Injectable()` and registered in a module.
+
+`*.service.ts` is reserved for a NestJS `@Injectable()` provider, which covers meanings 1 and 3. Name domain code by its role, with one of these suffixes:
+
+| Suffix | Use it for |
+|--------|-----------|
+| `Connector` | A port to an outside system, such as Stripe or an email sender |
+| `Gateway` | A port to your own data store or to the Apso API |
+| `Router` | Code that picks which connector or policy handles a request |
+| `Policy` | A pure rule, such as a refund window or a plan limit |
+| `Port` | Any other interface that the domain depends on |
+
+A file or class in `domain/` never uses the suffix `Service`, except the cross-entity domain service below. Write `PaymentConnector`, not `PaymentService`. "Apso service" still means the deployed API as a whole.
+
+Exception: a cross-entity domain service is allowed in `domain/` and may use the suffix `Service` when it coordinates several entities in one business operation. For example, `CheckoutService` in `src/domain/checkout.service.ts` reserves stock, prices the cart and creates the order. The path `domain/` tells it apart from a generated data service, and it still imports nothing from `@nestjs/*`. Prefer a role name when one is clearer, such as `PricingPolicy` for the price rules alone.
 
 ## Pattern 1: Custom Action Endpoint
 
 Add a non-CRUD action to an entity (archive, publish, assign, clone).
 
+Use `@Scoped('Project')` to apply the tenant check to the custom route. Apply the operation permission separately. Use `ProjectScopedRepository` for the queries and writes. Import `GuardsModule` in the extension module.
+
+This example assumes that `Project` has a numeric ID, a text `status` field, a tenant scope, and operation permissions.
+
 ```typescript
 // src/extensions/Project/Project.controller.ts
-import { Controller, Post, Param, Body, Req } from '@nestjs/common';
+import { Body, Controller, Param, ParseIntPipe, Post } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { Permission, Scoped } from '../../autogen/guards';
+import { ProjectExtensionService } from './Project.service';
 
 @ApiTags('projects')
 @Controller('projects')
+@Scoped('Project')
 export class ProjectExtensionController {
   constructor(private readonly projectService: ProjectExtensionService) {}
 
   @Post(':id/archive')
+  @Permission('project:update', 'owner')
   @ApiOperation({ summary: 'Archive a project' })
-  async archive(@Param('id') id: string, @Req() req) {
-    return this.projectService.archive(id, req.organizationId);
+  async archive(@Param('id', ParseIntPipe) id: number) {
+    return this.projectService.archive(id);
   }
 
   @Post(':id/clone')
+  @Permission('project:create', 'owner')
   @ApiOperation({ summary: 'Copy a project (not its tasks)' })
   async clone(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body() body: { name: string },
-    @Req() req,
   ) {
-    return this.projectService.clone(id, body.name, req.organizationId);
+    return this.projectService.clone(id, body.name);
   }
 }
 ```
@@ -63,60 +106,55 @@ export class ProjectExtensionController {
 ```typescript
 // src/extensions/Project/Project.service.ts
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { Project } from '../autogen/Project/Project.entity';
+import { ProjectScopedRepository } from '../../autogen/guards';
 
 @Injectable()
 export class ProjectExtensionService {
-  constructor(
-    @InjectRepository(Project)
-    private readonly projectRepo: Repository<Project>,
-  ) {}
+  constructor(private readonly projects: ProjectScopedRepository) {}
 
-  // Extension code bypasses the generated scopeBy filter. Put the caller's
-  // organizationId in every where clause, or any caller can read or change
-  // another tenant's row by guessing its id.
-  async archive(id: string, organizationId: string) {
-    const project = await this.projectRepo.findOne({ where: { id, organizationId } });
+  async archive(id: number) {
+    const project = await this.projects.findOne({ where: { id } });
     if (!project) throw new NotFoundException();
     project.status = 'archived';
-    return this.projectRepo.save(project);
+    return this.projects.save(project);
   }
 
-  async clone(id: string, newName: string, organizationId: string) {
-    // Don't load relations here: spreading a loaded `tasks` array into the copy
-    // and saving it would re-point the original tasks at the new project.
-    const project = await this.projectRepo.findOne({ where: { id, organizationId } });
+  async clone(id: number, newName: string) {
+    const project = await this.projects.findOne({ where: { id } });
     if (!project) throw new NotFoundException();
-
-    const cloned = this.projectRepo.create({
-      ...project,
-      id: undefined,
-      name: newName,
-      created_at: undefined,
-      updated_at: undefined,
-    });
-    return this.projectRepo.save(cloned);
+    return this.projects.save({ name: newName, status: project.status });
   }
 }
 ```
 
 ## Pattern 2: Aggregation Endpoint
 
-Return computed data (counts, stats, summaries). Compute several counts over one table in one query with `FILTER`, not one round trip each.
+Use one `FILTER` query to count rows in several categories. For raw SQL, import `ScopeWhere` and require a direct tenant value from its verified filter. Use a raw repository only for the SQL query.
 
 ```typescript
+import { ForbiddenException, Get } from '@nestjs/common';
+import { Permission, Scoped, ScopeWhere } from '../../autogen/guards';
+
+function requireOrganizationId(where: { organizationId?: unknown }): string | number {
+  const id = where.organizationId;
+  if (typeof id !== 'number' && (typeof id !== 'string' || !id)) {
+    throw new ForbiddenException('An organization scope is required');
+  }
+  return id;
+}
+
 @Get('stats')
+@Scoped('Project')
+@Permission('project:read', 'owner')
 @ApiOperation({ summary: 'Get project statistics' })
-async getStats(@Req() req) {
-  const [row] = await this.projectRepo.query(
+async getStats(@ScopeWhere() where: { organizationId?: unknown }) {
+  const [row] = await this.rawProjects.query(
     `SELECT count(*) AS total,
             count(*) FILTER (WHERE status = 'active') AS active,
             count(*) FILTER (WHERE status = 'archived') AS archived
      FROM project
      WHERE "organizationId" = $1`,
-    [req.organizationId],
+    [requireOrganizationId(where)],
   );
   // count() is a bigint, which the driver returns as a string.
   return { total: Number(row.total), active: Number(row.active), archived: Number(row.archived) };
@@ -129,19 +167,16 @@ Process multiple records in one request.
 
 ```typescript
 @Post('bulk/archive')
+@Scoped('Project')
+@Permission('project:update', 'owner')
 @ApiOperation({ summary: 'Archive multiple projects' })
-async bulkArchive(@Body() body: { ids: string[] }, @Req() req) {
-  const result = await this.projectRepo
-    .createQueryBuilder()
-    .update()
-    .set({ status: 'archived' })
-    .whereInIds(body.ids)
-    .andWhere('"organizationId" = :org', { org: req.organizationId })
-    .execute();
-  // Report what changed: ids from another tenant or already deleted are skipped.
+async bulkArchive(@Body() body: { ids: number[] }) {
+  const result = await this.projects.update({ id: In(body.ids) }, { status: 'archived' });
   return { archived: result.affected ?? 0 };
 }
 ```
+
+Import `In` from TypeORM and use the scoped repository from Pattern 1.
 
 ## Pattern 4: Webhook Receiver
 
@@ -171,9 +206,11 @@ Access child resources through the parent URL.
 ```typescript
 // GET /projects/:projectId/tasks
 @Get(':projectId/tasks')
-async getProjectTasks(@Param('projectId') projectId: string, @Req() req) {
-  return this.taskRepo.find({
-    where: { projectId, organizationId: req.organizationId },
+@Scoped('Project', { key: { projectId: 'id' } })
+@Permission('task:read', 'owner')
+async getProjectTasks(@Param('projectId', ParseIntPipe) projectId: number) {
+  return this.tasks.find({
+    where: { projectId },
     order: { created_at: 'DESC', id: 'DESC' },
     take: 50,
   });
@@ -181,17 +218,17 @@ async getProjectTasks(@Param('projectId') projectId: string, @Req() req) {
 
 // POST /projects/:projectId/tasks
 @Post(':projectId/tasks')
+@Scoped('Project', { key: { projectId: 'id' } })
+@Permission('task:create', 'owner')
 async createProjectTask(
-  @Param('projectId') projectId: string,
+  @Param('projectId', ParseIntPipe) projectId: number,
   @Body() body: CreateTaskDto,
-  @Req() req,
 ) {
-  // The project must belong to the caller's tenant before a task can join it.
-  const project = await this.projectRepo.findOne({ where: { id: projectId, organizationId: req.organizationId } });
-  if (!project) throw new NotFoundException();
-  return this.taskRepo.save({ ...body, projectId, organizationId: req.organizationId });
+  return this.tasks.save({ ...body, projectId });
 }
 ```
+
+Inject `TaskScopedRepository` as `tasks`. The route checks the parent scope. The repository applies the task scope to the operation.
 
 ## Pattern 6: Report Query (hand-written SQL)
 
@@ -201,23 +238,28 @@ When a report joins or aggregates across tables, write one SQL query and run it 
 // Every project with its open task count and logged hours, including
 // projects with neither.
 @Get('report')
-async report(@Req() req) {
-  return this.projectRepo.query(
+@Scoped('Project')
+@Permission('project:read', 'owner')
+async report(@ScopeWhere() where: { organizationId?: unknown }) {
+  return this.rawProjects.query(
     `SELECT p.id, p.name,
             (SELECT count(*) FROM task t
-              WHERE t."projectId" = p.id AND t.status <> 'done') AS "openTasks",
+              WHERE t."projectId" = p.id
+                AND t."organizationId" = p."organizationId"
+                AND t.status <> 'done') AS "openTasks",
             coalesce((SELECT sum(e.hours) FROM time_entry e
-              WHERE e."projectId" = p.id), 0) AS hours
+              WHERE e."projectId" = p.id
+                AND e."organizationId" = p."organizationId"), 0) AS hours
      FROM project p
      WHERE p."organizationId" = $1
      ORDER BY p.name, p.id`,
-    [req.organizationId],
+    [requireOrganizationId(where)],
   );
 }
 ```
 
 - Pass every value as a `$n` parameter; never build SQL with string interpolation.
-- Filter the root table by `req.organizationId`. Raw SQL skips the generated `scopeBy` filter.
+- Use the verified tenant value from Pattern 2. Scope each tenant-owned table in the SQL query.
 - Quote camelCase columns (`"projectId"`) and the `"user"` table. Tables are snake_case (`time_entry`).
 - Aggregate each child table in its own subquery. Joining `task` and `time_entry` to `project` in one `FROM` and summing multiplies the rows.
 - End every `ORDER BY` with a unique column so pages and ties are stable.
@@ -237,19 +279,21 @@ export class ApproveInvoiceDto {
 }
 
 @Post(':id/approve')
+@Scoped('Invoice')
+@Permission('invoice:approve', 'owner')
 @ApiOperation({ summary: 'Approve an invoice' })
 @McpTool({
   name: 'approve_invoice',
   description: 'Approve one invoice by id and record a note. Fails if the invoice is already approved.',
 })
-approve(@Param('id') id: string, @Body() dto: ApproveInvoiceDto, @Req() req) {
-  return this.invoiceService.approve(id, dto.note, req.organizationId);
+approve(@Param('id', ParseIntPipe) id: number, @Body() dto: ApproveInvoiceDto) {
+  return this.invoiceService.approve(id, dto.note);
 }
 ```
 
 - Give the tool a snake_case `name` and a `description` that tells an agent what the call does and when it fails.
 - Type the body with a DTO class whose fields have `@ApiProperty`. The app fails at start-up on `@Body() body: any` or an inline type such as `{ note: string }`.
-- A tool call runs through the same guards as a REST call. The service still filters by `req.organizationId` itself, as in Pattern 1.
+- A tool call runs through the same guards as a REST call. Use `InvoiceScopedRepository` in the service, as in Pattern 1.
 - To expose an entity's generated CRUD routes, set `"mcp": true` or `"mcp": ["read"]` on the entity in `.apsorc`. Do not hand-write those.
 
 ## Replacing a generated endpoint (not just adding)
@@ -278,20 +322,60 @@ generated controller (NestJS / Gin) or by registration order (FastAPI).
 
 ## Extension Structure
 
-Keep extension files mirroring the entity structure:
+Keep extension files mirroring the entity structure. Domain code sits beside `autogen/` and `extensions/`:
 
 ```
+src/autogen/                      ← Generated from .apsorc (NEVER edit)
+  Project/
+    Project.service.ts            ← Generated CRUD provider
+src/domain/                       ← Framework-free: no @nestjs imports
+  payments/
+    payment.connector.ts          ← Port: interface PaymentConnector
+    refund.policy.ts              ← Pure rule
 src/extensions/
   Project/
-    Project.controller.ts   ← Custom endpoints
-    Project.service.ts      ← Business logic
+    Project.controller.ts         ← Custom endpoints
+    Project.service.ts            ← Nest provider the controller calls
+  Payment/
+    stripe-payment.connector.ts   ← Adapter: implements PaymentConnector
   User/
     User.controller.ts
     User.service.ts
   Webhook/
-    Webhook.controller.ts   ← External integrations
+    Webhook.controller.ts         ← External integrations
   common/
-    decorators/             ← Custom decorators
-    interceptors/           ← Response transformation
-    pipes/                  ← Input validation
+    decorators/                   ← Custom decorators
+    interceptors/                 ← Response transformation
+    pipes/                        ← Input validation
+```
+
+The port in `domain/` is a plain interface:
+
+```typescript
+// src/domain/payments/payment.connector.ts
+export interface PaymentConnector {
+  charge(customerId: string, amountCents: number, idempotencyKey: string): Promise<{ chargeId: string }>;
+}
+```
+
+Its Nest adapter in `extensions/` implements it:
+
+```typescript
+// src/extensions/Payment/stripe-payment.connector.ts
+import { Injectable } from '@nestjs/common';
+import Stripe from 'stripe';
+import { PaymentConnector } from '../../domain/payments/payment.connector';
+
+@Injectable()
+export class StripePaymentConnector implements PaymentConnector {
+  constructor(private readonly stripe: Stripe) {}
+
+  async charge(customerId: string, amountCents: number, idempotencyKey: string) {
+    const intent = await this.stripe.paymentIntents.create(
+      { customer: customerId, amount: amountCents, currency: 'usd', confirm: true },
+      { idempotencyKey },
+    );
+    return { chargeId: intent.id };
+  }
+}
 ```
