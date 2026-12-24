@@ -12,7 +12,7 @@ Track who did what and when. From simple timestamp fields to full change history
 
 ## Pattern 1: Timestamp Fields (Baseline)
 
-Every entity should have `created_at` and `updated_at`. These are built-in.
+Use `created_at` and `updated_at` for records that can change. For write-once records, keep `created_at` and omit `updated_at`.
 
 ```json
 {
@@ -52,6 +52,14 @@ Track which user made changes. Add `createdBy` and `updatedBy` relationships to 
 
 **When to use:** When you need to show "Created by Jane, last updated by Bob" in the UI. Low overhead, no extra tables.
 
+## Write-once records
+
+Set `appendOnly: true` on `ActivityLog` and `ChangeRecord` instead of setting `permissions.update` and `permissions.delete` to empty lists. Keep `created_at` and omit `updated_at`. To correct an entry, add a new record in the same organization.
+
+Apso generates create and read operations. It omits update and delete routes and service methods. Direct SQL can still change rows. Use separate database controls, such as revoking `UPDATE` and `DELETE` from the application role.
+
+Run `apso schema validate` and `apso schema lint`. Lint accepts an append-only record without `updated_at`. Use `RESTRICT` or `NO ACTION` on the record's foreign keys. See [Create a write-once entity](https://docs.apso.ai/schema/entities#create-a-write-once-entity).
+
 ## Pattern 3: Activity Log
 
 A dedicated entity that records every significant action in the system.
@@ -61,6 +69,7 @@ A dedicated entity that records every significant action in the system.
   "entities": [
     {
       "name": "ActivityLog",
+      "appendOnly": true,
       "created_at": true,
       "scopeBy": "organizationId",
       "fields": [
@@ -105,6 +114,7 @@ Track exact field-level changes for critical entities.
   "entities": [
     {
       "name": "ChangeRecord",
+      "appendOnly": true,
       "created_at": true,
       "scopeBy": "organizationId",
       "fields": [
@@ -139,7 +149,7 @@ Track exact field-level changes for critical entities.
 | "What happened in this organization?" | Activity Log (Pattern 3) | 1 extra table, 1 row per action |
 | "What exactly changed in this field?" | Change History (Pattern 4) | 1 extra table, 1 row per field change |
 
-Start with Pattern 1 (always) and Pattern 2 (usually). Add Pattern 3 or 4 only when you have a specific use case.
+For records that can change, start with Pattern 1 and add Pattern 2 to track users. Add Pattern 3 or 4 only when you have a specific use case.
 
 
 ## When you're done

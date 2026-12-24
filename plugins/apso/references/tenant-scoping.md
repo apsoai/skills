@@ -43,6 +43,12 @@ A project tracker where comments belong to tasks:
 
 `Comment` has its own `organizationId` even though it could reach the organization through `task`. That direct column is what keeps one tenant's comments out of another tenant's list.
 
+## Scope custom routes and queries
+
+Apply the generated scope helper to each custom route for a scoped entity. In TypeScript, use `@Scoped` on the route and the generated `<Entity>ScopedRepository` for the query. In Python, use `scoped` and `ScopedQuery`. In Go, use `handlers.Scoped` and the generated scoped repository.
+
+Check operation permissions separately when the helper checks only tenant scope. Use verified request scope in raw queries. See [Keep extensions in the caller's tenant](https://docs.apso.ai/auth/permissions#keep-extensions-in-the-callers-tenant).
+
 ## Check before you finish
 
 For each entity in the `.apsorc`:
