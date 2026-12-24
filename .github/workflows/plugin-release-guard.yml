@@ -29,22 +29,9 @@ jobs:
           PLUGIN_MANIFEST="plugins/apso/.claude-plugin/plugin.json"
           MARKET_MANIFEST=".claude-plugin/marketplace.json"
 
-          plugin_ver=$(jq -r '.version' "$PLUGIN_MANIFEST")
-          market_ver=$(jq -r '.plugins[] | select(.name=="apso") | .version' "$MARKET_MANIFEST")
-
-          npm_ver=$(jq -r '.version' plugins/apso/package.json)
-
-          # 1. The manifests must advertise the same version (package.json is the npm release).
-          if [ "$plugin_ver" != "$market_ver" ] || [ "$plugin_ver" != "$npm_ver" ]; then
-            echo "::error::Version mismatch: plugin.json=$plugin_ver, marketplace.json=$market_ver, package.json=$npm_ver. They must agree."
-            exit 1
-          fi
-
-          # 2. Version must be valid semver.
-          if ! echo "$plugin_ver" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::Version '$plugin_ver' is not valid semver (X.Y.Z)."
-            exit 1
-          fi
+          # 1 and 2. The four manifests must advertise the same X.Y.Z version
+          # (package.json is the npm release). The script prints it on success.
+          plugin_ver=$(sh scripts/check-versions.sh)
 
           git fetch --quiet origin "$BASE"
           base_ver=$(git show "origin/$BASE:$PLUGIN_MANIFEST" | jq -r '.version')
@@ -63,3 +50,10 @@ jobs:
           else
             echo "OK: no published plugin changes; version bump not required."
           fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Packed tarball contents (features/47.test.sh)
+        run: sh features/47.test.sh
