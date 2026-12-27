@@ -57,3 +57,6 @@ jobs:
 
       - name: Packed tarball contents (features/47.test.sh)
         run: sh features/47.test.sh
+
+      - name: Version check newline tests (features/50.test.mjs)
+        run: node --test features/50.test.mjs
