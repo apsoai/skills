@@ -81,6 +81,7 @@ function stripCodeFences(text) {
 
 test("[17.1] Document @Scoped and @ScopeWhere for custom routes in multi-tenancy", () => {
   const sec = section(readText(MT_PATH), "## Scoping Custom Routes and Extension Queries");
+  assert.equal(readText(MT_PATH).split("## Scoping Custom Routes and Extension Queries").length - 1, 1, "scoping guidance must have one canonical section");
   assert.ok(sec, "multi-tenancy/SKILL.md lacks ## Scoping Custom Routes and Extension Queries");
   assertIncludesAll(
     sec,
@@ -207,6 +208,7 @@ test("[17.5] Align custom-endpoints and multi-tenancy metadata with the scoped e
   const ce = readText(CE_PATH);
   const mt = readText(MT_PATH);
 
+  assert.equal(ce.split("## Tenant Scoping in Extensions").length - 1, 1, "extension guidance must have one canonical section");
   const tenantSec = section(ce, "## Tenant Scoping in Extensions");
   assert.ok(tenantSec, "custom-endpoints/SKILL.md lacks ## Tenant Scoping in Extensions");
   assertIncludesAll(
