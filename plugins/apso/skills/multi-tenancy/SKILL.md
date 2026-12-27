@@ -174,7 +174,7 @@ Generated CRUD routes enforce `scopeBy` automatically, but hand-written routes a
 - These helpers (`@Scoped`, `@ScopeWhere`, `<Entity>ScopedRepository`, Python `scoped`/`ScopedQuery`, Go `handlers.Scoped`/`<Entity>ScopedRepository`) require `@apso/cli` 2.0.0 or later.
 - Before importing them, check the project's CLI version with `apso --version`, upgrade to `@apso/cli` 2.0.0 or later, and run `apso generate` to regenerate `autogen/`. Previously generated `autogen/` folders do not contain the scoped extension helpers.
 - Before upgrading, inspect existing `bypassRoles` entries in `.apsorc`. On `@apso/cli` 2.0.0 or later, those roles gain cross-tenant access after regeneration (whereas older TypeScript services with auth still filtered direct scope fields for every role), so add tests confirming the intended access policy.
-- Note that the plugin's existing `^1.4` fallback pins (`.mcp.json`, `hooks/check-cli.sh`, and `schema validate` fallbacks) do not resolve 2.0.0. Run `npx -y @apso/cli@^2.0` when generating or regenerating scoped extensions.
+- Use the plugin’s `^2.1` CLI fallback for `apso generate` if the local CLI is too old.
 
 ### Custom Routes (`@Scoped` and `@ScopeWhere`)
 
