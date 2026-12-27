@@ -634,7 +634,7 @@ test("[17.9] Reject .unscoped() usage without a cross-tenant reason or pull requ
   assert.match(reportApproach.body, /distinguish[^.\n]*executable calls from comments, strings, and PR prose/i);
 });
 
-test("[17.10] Keep pre-commit-evals discovery, ^1.4 pin count, and existing eval directories intact", () => {
+test("[17.10] Keep pre-commit-evals discovery, ^2.1 pin count, and existing eval directories intact", () => {
   const grepFiles = (needle) =>
     execFileSync(
       "sh",
@@ -680,15 +680,15 @@ test("[17.10] Keep pre-commit-evals discovery, ^1.4 pin count, and existing eval
 
   const pinMatches = execFileSync(
     "rg",
-    ["--hidden", "-n", "@apso/cli@\\^1\\.4", "plugins/apso"],
+    ["--hidden", "-n", "@apso/cli@\\^2\\.1", "plugins/apso"],
     { cwd: ROOT, encoding: "utf8" },
   )
     .trim()
     .split("\n")
     .filter(Boolean);
   const pinFiles = new Set(pinMatches.map((line) => line.split(":")[0]));
-  assert.equal(pinMatches.length, 18, `expected 18 @apso/cli@^1.4 matches, found ${pinMatches.length}`);
-  assert.equal(pinFiles.size, 17, `expected 17 files with @apso/cli@^1.4, found ${pinFiles.size}`);
+  assert.equal(pinMatches.length, 18, `expected 18 @apso/cli@^2.1 matches, found ${pinMatches.length}`);
+  assert.equal(pinFiles.size, 17, `expected 17 files with @apso/cli@^2.1, found ${pinFiles.size}`);
 });
 
 test("[17.11] Align tenant-scoping reference and document CLI upgrade, regeneration, and bypassRoles migration", () => {
@@ -702,17 +702,17 @@ test("[17.11] Align tenant-scoping reference and document CLI upgrade, regenerat
   const sec = section(mt, "## Scoping Custom Routes and Extension Queries");
   assertIncludesAll(
     sec,
-    ["apso --version", "@apso/cli", "2.0.0", "apso generate", "bypassRoles", "^1.4", "npx -y @apso/cli@^2.0"],
+    ["apso --version", "@apso/cli", "2.0.0", "apso generate", "bypassRoles", "^2.1"],
     "multi-tenancy CLI prerequisites",
   );
   assert.match(sec, /upgrade/i);
   assert.match(sec, /inspect existing `bypassRoles`/i);
   assert.match(sec, /gain cross-tenant access/i);
   assert.match(sec, /confirm(ing)? the intended access policy/i);
-  assert.match(sec, /do not resolve 2\.0\.0|does not resolve 2\.0\.0/i);
+  assert.match(sec, /\^2\.1` CLI fallback for `apso generate`/);
 });
 
-test("[17.12] Bump all four plugin manifests to version 0.11.0 and pass check-versions.sh", () => {
+test("[17.12] Bump all four plugin manifests to version 0.11.1 and pass check-versions.sh", () => {
   const manifests = [
     "plugins/apso/.claude-plugin/plugin.json",
     "plugins/apso/.cursor-plugin/plugin.json",
@@ -735,11 +735,11 @@ test("[17.12] Bump all four plugin manifests to version 0.11.0 and pass check-ve
   assert.equal(new Set(versions).size, 1, `manifest versions disagree: ${versions.join(", ")}`);
   const v = versions[0];
   assert.match(v, /^\d+\.\d+\.\d+$/);
-  assert.equal(v, "0.11.0");
-  assert.ok(semverGt(v, "0.10.2"), `${v} must be > 0.10.2`);
+  assert.equal(v, "0.11.1");
+  assert.ok(semverGt(v, "0.11.0"), `${v} must be > 0.11.0`);
 
   const out = execFileSync("sh", ["scripts/check-versions.sh"], { cwd: ROOT, encoding: "utf8" });
-  assert.equal(out, "0.11.0\n");
+  assert.equal(out, "0.11.1\n");
 });
 
 test("[17.13] Fail check-versions.sh when one plugin manifest has a different version", () => {
@@ -760,13 +760,13 @@ test("[17.13] Fail check-versions.sh when one plugin manifest has a different ve
     }
     const pluginPath = join(tmp, "plugins/apso/.claude-plugin/plugin.json");
     const pluginData = JSON.parse(readText(pluginPath));
-    pluginData.version = "0.10.2";
+    pluginData.version = "0.11.0";
     writeFileSync(pluginPath, JSON.stringify(pluginData, null, 2) + "\n", "utf8");
 
     const res = spawnSync("sh", [join(tmp, "scripts/check-versions.sh")], { encoding: "utf8" });
     assert.equal(res.status, 1, `expected exit 1, got ${res.status} (stderr: ${res.stderr})`);
     assert.ok(res.stderr.includes("::error::"), `stderr missing ::error::: ${res.stderr}`);
-    assert.ok(res.stderr.includes("plugin.json=0.10.2"), `stderr missing plugin.json=0.10.2: ${res.stderr}`);
+    assert.ok(res.stderr.includes("plugin.json=0.11.0"), `stderr missing plugin.json=0.11.0: ${res.stderr}`);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

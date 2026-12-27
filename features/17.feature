@@ -116,14 +116,14 @@ Feature: Teach scoped custom routes and extension queries in apso skills
     And "plugins/apso/evals/multi-tenancy-report-query/graders/approach.md" rejects ".unscoped(" in the tenant report query, as a 403 fallback, or without a pull request note stating its cross-tenant reason while distinguishing executable calls from comments, strings, and PR prose
 
   @e2e @regression @edge-case
-  Scenario: [17.10] Keep pre-commit-evals discovery, ^1.4 pin count, and existing eval directories intact
+  Scenario: [17.10] Keep pre-commit-evals discovery, ^2.1 pin count, and existing eval directories intact
     Given the repo after the change
     When I run the "pre-commit-evals.sh" grep pattern ")?multi-tenancy\"" and ")?custom-endpoints\"" across "plugins/apso/evals/*/graders/*.md"
     Then the first pattern matches "plugins/apso/evals/multi-tenancy-report-query/graders/skill-fired.md"
     And the second pattern matches "plugins/apso/evals/multi-tenancy-custom-route/graders/skill-fired.md"
     And both new "refs" symlinks resolve to "plugins/apso/references"
     And the existing eval directories remain unchanged
-    And "@apso/cli@^1.4" remains at 18 matches across 17 files in "plugins/apso"
+    And "@apso/cli@^2.1" remains at 18 matches across 17 files in "plugins/apso"
 
   @e2e @critical @edge-case
   Scenario: [17.11] Align tenant-scoping reference and document CLI upgrade, regeneration, and bypassRoles migration
@@ -132,20 +132,20 @@ Feature: Teach scoped custom routes and extension queries in apso skills
     Then rule 9 qualifies "bypassRoles" behavior by CLI version and matches "@apso/cli" 2.0.0 or later
     And "plugins/apso/skills/multi-tenancy/SKILL.md" tells agents to check the project's CLI version, upgrade to "@apso/cli" 2.0.0 or later, and run "apso generate" before importing scoped extension helpers
     And "plugins/apso/skills/multi-tenancy/SKILL.md" tells agents to inspect existing "bypassRoles" before upgrading, warns that those roles gain cross-tenant access after regeneration on "@apso/cli" 2.0.0 or later, and requires confirming the intended access policy with tests
-    And "plugins/apso/skills/multi-tenancy/SKILL.md" notes that the plugin's existing "^1.4" fallback pins do not resolve 2.0.0 and recommends "npx -y @apso/cli@^2.0" when generating scoped extensions
+    And "plugins/apso/skills/multi-tenancy/SKILL.md" recommends the "^2.1" CLI fallback for "apso generate"
 
   @api @regression @positive
-  Scenario: [17.12] Bump all four plugin manifests to version 0.11.0 and pass check-versions.sh
+  Scenario: [17.12] Bump all four plugin manifests to version 0.11.1 and pass check-versions.sh
     Given the repo after the change
     When I read the version in "plugins/apso/.claude-plugin/plugin.json", "plugins/apso/.cursor-plugin/plugin.json", "plugins/apso/package.json" and the "apso" entry of ".claude-plugin/marketplace.json"
-    Then the four versions are equal, match "X.Y.Z" and are "0.11.0"
-    And "0.11.0" is higher than "0.10.2" by numeric semver comparison
+    Then the four versions are equal, match "X.Y.Z" and are "0.11.1"
+    And "0.11.1" is higher than "0.11.0" by numeric semver comparison
     And "python3 -m json.tool" succeeds on each of those files
-    And "sh scripts/check-versions.sh" exits 0 and prints only "0.11.0" on stdout
+    And "sh scripts/check-versions.sh" exits 0 and prints only "0.11.1" on stdout
 
   @api @regression @negative
   Scenario: [17.13] Fail check-versions.sh when one plugin manifest has a different version
-    Given a temp copy of "scripts/check-versions.sh" and the four manifests where "plugins/apso/.claude-plugin/plugin.json" has version "0.10.2"
+    Given a temp copy of "scripts/check-versions.sh" and the four manifests where "plugins/apso/.claude-plugin/plugin.json" has version "0.11.0"
     When I run the copied "scripts/check-versions.sh"
     Then it exits 1
-    And its stderr contains "::error::" and "plugin.json=0.10.2"
+    And its stderr contains "::error::" and "plugin.json=0.11.0"
