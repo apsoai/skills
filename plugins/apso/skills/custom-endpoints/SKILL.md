@@ -63,11 +63,84 @@ A file or class in `domain/` never uses the suffix `Service`, except the cross-e
 
 Exception: a cross-entity domain service is allowed in `domain/` and may use the suffix `Service` when it coordinates several entities in one business operation. For example, `CheckoutService` in `src/domain/checkout.service.ts` reserves stock, prices the cart and creates the order. The path `domain/` tells it apart from a generated data service, and it still imports nothing from `@nestjs/*`. Prefer a role name when one is clearer, such as `PricingPolicy` for the price rules alone.
 
+## Tenant Scoping in Extensions
+
+On `@apso/cli` 2.0.0 or later, follow the `multi-tenancy` skill's **Scoping Custom Routes and Extension Queries** section for every extension route or service that touches a tenant-owned entity. Use `@Scoped` and `@ScopeWhere` on custom controllers, inject `<Entity>ScopedRepository` from `autogen/guards` (importing `GuardsModule` when `"guards": false`), and restrict `.unscoped()` strictly to authorized cross-tenant jobs or audits disclosed in the pull request description.
+
+Scoped controller example (`@apso/cli` 2.0.0+, using `@Scoped` with `@ScopeWhere()` — prefer `ProjectScopedRepository` below whenever you do not need a raw repository):
+
+```typescript
+// src/extensions/Project/ProjectSummary.controller.ts
+import { Controller, Get, NotFoundException, Param, ParseIntPipe } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { FindOptionsWhere, Repository } from 'typeorm';
+import { Project } from '../../autogen/Project/Project.entity';
+import { Permission, Scoped, ScopeWhere } from '../../autogen/guards';
+
+@Controller('reports/projects')
+export class ProjectSummaryController {
+  constructor(
+    @InjectRepository(Project)
+    private readonly rawProjects: Repository<Project>,
+  ) {}
+
+  @Get(':projectId/summary')
+  @Scoped('Project', { key: { projectId: 'id' } })
+  @Permission('project:read', 'owner')
+  async getSummary(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @ScopeWhere() where: FindOptionsWhere<Project>,
+  ) {
+    const project = await this.rawProjects.findOne({ where: { ...where, id: projectId } });
+    if (!project) throw new NotFoundException();
+    return { id: project.id, name: project.name, status: project.status };
+  }
+}
+```
+
+Scoped repository service example (`@apso/cli` 2.0.0+, using only real `ScopedRepository` methods — no `create()`, `query()`, or `createQueryBuilder()`):
+
+```typescript
+// src/extensions/Project/Project.service.ts
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { ProjectScopedRepository } from '../../autogen/guards';
+
+@Injectable()
+export class ProjectExtensionService {
+  constructor(private readonly projects: ProjectScopedRepository) {}
+
+  async listActive() {
+    return this.projects.find({ where: { status: 'active' } });
+  }
+
+  async countActive() {
+    return this.projects.count({ where: { status: 'active' } });
+  }
+
+  async createProject(name: string) {
+    return this.projects.save({ name, status: 'active' });
+  }
+
+  async archive(id: number) {
+    const project = await this.projects.findOne({ where: { id } });
+    if (!project) throw new NotFoundException();
+    await this.projects.update({ id }, { status: 'archived' });
+    return this.projects.findOne({ where: { id } });
+  }
+
+  async remove(id: number) {
+    return this.projects.delete({ id });
+  }
+}
+```
+
+Test every scoped extension with rows seeded in both workspace A and workspace B, asserting both that workspace A succeeds with its exact expected rows or counts and that workspace B is excluded or denied (plus a 403 for callers with no tenant).
+
 ## Pattern 1: Custom Action Endpoint
 
 Add a non-CRUD action to an entity (archive, publish, assign, clone).
 
-Use `@Scoped('Project')` to apply the tenant check to the custom route. Apply the operation permission separately. Use `ProjectScopedRepository` for the queries and writes. Import `GuardsModule` in the extension module.
+On `@apso/cli` 2.0.0 or later, use `@Scoped('Project')` (with `@ScopeWhere()` if querying directly) to apply the tenant check to the custom route. Apply the operation permission separately. Use `ProjectScopedRepository` for the queries and writes, passing plain objects to `save(...)` instead of `create()`. Import `GuardsModule` in the extension module when `"guards": false`.
 
 This example assumes that `Project` has a numeric ID, a text `status` field, a tenant scope, and operation permissions.
 
@@ -129,7 +202,7 @@ export class ProjectExtensionService {
 
 ## Pattern 2: Aggregation Endpoint
 
-Use one `FILTER` query to count rows in several categories. For raw SQL, import `ScopeWhere` and require a direct tenant value from its verified filter. Use a raw repository only for the SQL query.
+**Raw SQL / query-builder example:** `ScopedRepository` does not expose `query()` or `createQueryBuilder()`. Use one `FILTER` query to count rows in several categories, and keep explicit `$1` (or `:org` in a query builder) filtering from verified auth context via `@ScopeWhere()`. Use a raw repository only for the SQL query.
 
 ```typescript
 import { ForbiddenException, Get } from '@nestjs/common';
@@ -163,7 +236,7 @@ async getStats(@ScopeWhere() where: { organizationId?: unknown }) {
 
 ## Pattern 3: Bulk Operations
 
-Process multiple records in one request.
+Process multiple records in one request with `ProjectScopedRepository.update(...)`. If a bulk operation must drop to a **raw SQL / query-builder** query (because `ScopedRepository` does not expose `query()` or `createQueryBuilder()`), keep explicit `$1` or `:org` filtering from verified auth context via `@ScopeWhere()`.
 
 ```typescript
 @Post('bulk/archive')
@@ -228,11 +301,11 @@ async createProjectTask(
 }
 ```
 
-Inject `TaskScopedRepository` as `tasks`. The route checks the parent scope. The repository applies the task scope to the operation.
+Inject `TaskScopedRepository` as `tasks`. On `@apso/cli` 2.0.0 or later, `@Scoped('Project', { key: { projectId: 'id' } })` checks the parent scope (and `@ScopeWhere()` carries the verified filter if you run a direct query); `TaskScopedRepository` applies the task scope on `find` and `save` (pass plain objects to `save(...)` instead of `create()`).
 
 ## Pattern 6: Report Query (hand-written SQL)
 
-When a report joins or aggregates across tables, write one SQL query and run it with the repository's `query`. Read `${CLAUDE_PLUGIN_ROOT}/references/postgres-performance.md` first: its table of wrong-result mistakes (filters on a LEFT JOIN, `NOT IN` with NULLs, joining two child tables before summing, `BETWEEN` on timestamps) applies to every query you write here.
+**Raw SQL / query-builder example:** `ScopedRepository` does not expose `query()` or `createQueryBuilder()`. When a report joins or aggregates across tables, write one SQL query and run it with a raw repository's `query`, keeping explicit `$1` (or `:org` in a query builder) filtering from verified auth context via `@ScopeWhere()`. Read `${CLAUDE_PLUGIN_ROOT}/references/postgres-performance.md` first: its table of wrong-result mistakes (filters on a LEFT JOIN, `NOT IN` with NULLs, joining two child tables before summing, `BETWEEN` on timestamps) applies to every query you write here.
 
 ```typescript
 // Every project with its open task count and logged hours, including
@@ -293,7 +366,7 @@ approve(@Param('id', ParseIntPipe) id: number, @Body() dto: ApproveInvoiceDto) {
 
 - Give the tool a snake_case `name` and a `description` that tells an agent what the call does and when it fails.
 - Type the body with a DTO class whose fields have `@ApiProperty`. The app fails at start-up on `@Body() body: any` or an inline type such as `{ note: string }`.
-- A tool call runs through the same guards as a REST call. Use `InvoiceScopedRepository` in the service, as in Pattern 1.
+- A tool call runs through the same guards as a REST call. On `@apso/cli` 2.0.0 or later, pair `@Scoped('Invoice')` (and `@ScopeWhere()` for direct queries) with `InvoiceScopedRepository` in the service, as in Pattern 1.
 - To expose an entity's generated CRUD routes, set `"mcp": true` or `"mcp": ["read"]` on the entity in `.apsorc`. Do not hand-write those.
 
 ## Replacing a generated endpoint (not just adding)

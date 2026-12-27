@@ -17,7 +17,7 @@ Read this before you write or change `scopeBy` in an `.apsorc`. Apso enforces te
    - the tenant entity itself (`Organization`, `Workspace`, `Tenant`)
    - global lookup tables (`Country`, `Currency`, `Plan`)
    - auth entities (`User`, `Session`, `Account`, `Verification`)
-9. **Don't rely on `bypassRoles` for cross-tenant access, and write no other key in `scopeOptions`.** The keys that limited the scope to some operations or left the tenant unset on create were removed in `@apso/cli` 0.49.0 and fail validation. In a TypeScript service with auth, the generated controller filters direct scope fields for every caller, whatever `bypassRoles` says. Build support or admin views as a separate endpoint or service, and tell the user.
+9. **Qualify `bypassRoles` by CLI version, and write no other key in `scopeOptions`.** The keys that limited the scope to some operations or left the tenant unset on create were removed in `@apso/cli` 0.49.0 and fail validation. On `@apso/cli` 2.0.0 or later, roles in `bypassRoles` (and valid `x-api-key` service callers) skip tenant checks on generated routes and scoped extension helpers, while generated routes still check operation permissions. On older CLI versions (before 2.0.0), a TypeScript service with auth still filtered direct scope fields for every caller, whatever `bypassRoles` said. List only roles authorized to access every tenant's rows on that entity, and keep operation permissions strict.
 
 ## Example
 
