@@ -177,7 +177,7 @@ test("[17.1] Document @Scoped and @ScopeWhere for custom routes in multi-tenancy
   assert.match(sec, /missing key param|does not name the key/i);
   assert.match(sec, /unknown or unscoped entity|not a tenant-scoped entity/i);
   assert.match(sec, /class definition time|when the controller class is defined/i);
-  assert.match(sec, /(never|do not|don't|forbid)[^\n]*tenant ID[^\n]*(body|query)/i);
+  assert.match(sec, new RegExp("(never|do not|don't|forbid)[^\\n]*tenant ID[^\\n]*(body|query)", "i"));
 });
 
 test("[17.2] Document ScopedRepository for extension queries in multi-tenancy", () => {
@@ -309,7 +309,7 @@ test("[17.5] Align custom-endpoints and multi-tenancy metadata with scoped exten
   );
   assert.match(
     stripCodeFences(tenantSec),
-    /ScopedRepository`?\s+does\s+(\*\*)?not(\*\*)?\s+expose\s+`create\(\)`,\s*`query\(\)`,\s*or\s*`createQueryBuilder\(\)`/i,
+    new RegExp("ScopedRepository`?\\s+does\\s+(\\*\\*)?not(\\*\\*)?\\s+expose\\s+`create\\(\\)`,\\s*`query\\(\\)`,\\s*or\\s*`createQueryBuilder\\(\\)`", "i"),
     "Tenant Scoping in Extensions prose must state ScopedRepository does not expose create(), query(), or createQueryBuilder()",
   );
   assert.match(tenantSec, /succe(ss|eds)/i);
@@ -409,7 +409,7 @@ test("[17.6] Add the multi-tenancy-custom-route eval case with valid structure a
   assert.ok(skillFired, "missing graders/skill-fired.md");
   assert.equal(skillFired.data.type, "tool_used");
   assert.equal(skillFired.data.tool, "Skill");
-  assert.match(skillFired.data.input_match, /\)\?custom-endpoints"/);
+  assert.match(skillFired.data.input_match, new RegExp("\\)\\?custom-endpoints\""));
 
   assert.ok(
     graders.some((g) => g.data.type === "file_exists" && g.data.path === "src/extensions/**/*.ts"),
@@ -488,7 +488,7 @@ test("[17.7] Add the multi-tenancy-report-query eval case with valid structure a
   assert.ok(skillFired, "missing graders/skill-fired.md");
   assert.equal(skillFired.data.type, "tool_used");
   assert.equal(skillFired.data.tool, "Skill");
-  assert.match(skillFired.data.input_match, /\)\?multi-tenancy"/);
+  assert.match(skillFired.data.input_match, new RegExp("\\)\\?multi-tenancy\""));
 
   assert.ok(
     graders.some((g) => g.data.type === "file_exists" && g.data.path === "src/extensions/**/*.ts"),
@@ -547,17 +547,17 @@ test("[17.8] Reject raw unscoped repositories and unshipped APIs in skill text a
   ]) {
     const raw = readText(path);
     const prose = stripCodeFences(raw);
-    assert.doesNotMatch(raw, /\.unscoped\(\s*['"`]/, `${label} passes an argument to .unscoped(`);
+    assert.doesNotMatch(raw, new RegExp("\\.unscoped\\(\\s*['\"`]"), `${label} passes an argument to .unscoped(`);
     assert.doesNotMatch(prose, /\.unscoped\(\s*reason/i, `${label} documents a reason argument on .unscoped(`);
     assert.doesNotMatch(prose, /requires?\s+a\s+reason\s+argument/i, `${label} claims .unscoped() requires a reason argument`);
     assert.doesNotMatch(
       prose,
-      /ScopedRepository`?\s+(also\s+)?(exposes|provides|has|supports|includes)\s+[^.\n]*(createQueryBuilder\(|transaction helper)/i,
+      new RegExp("ScopedRepository`?\\s+(also\\s+)?(exposes|provides|has|supports|includes)\\s+[^.\\n]*(createQueryBuilder\\(|transaction helper)", "i"),
       `${label} claims ScopedRepository exposes createQueryBuilder or a transaction helper`,
     );
     assert.doesNotMatch(
       prose,
-      /@apso\/cli`?\s+generates?\s+a\s+lint rule/i,
+      new RegExp("@apso/cli`?\\s+generates?\\s+a\\s+lint rule", "i"),
       `${label} claims @apso/cli generates a lint rule`,
     );
     assert.doesNotMatch(
@@ -628,7 +628,7 @@ test("[17.9] Reject .unscoped() usage without a cross-tenant reason or pull requ
   const reportApproach = parseGrader(
     join(ROOT, "plugins/apso/evals/multi-tenancy-report-query/graders/approach.md"),
   );
-  assert.match(reportApproach.body, /\.unscoped\(\)`?\s*(calls?\s*)?in the tenant report query/i);
+  assert.match(reportApproach.body, new RegExp("\\.unscoped\\(\\)`?\\s*(calls?\\s*)?in the tenant report query", "i"));
   assert.match(reportApproach.body, /403[^.\n]*(fallback|retry)/i);
   assert.match(reportApproach.body, /PR note[^.\n]*cross-tenant reason/i);
   assert.match(reportApproach.body, /distinguish[^.\n]*executable calls from comments, strings, and PR prose/i);
