@@ -173,7 +173,8 @@ Generated CRUD routes enforce `scopeBy` automatically, but hand-written routes a
 
 - These helpers (`@Scoped`, `@ScopeWhere`, `<Entity>ScopedRepository`, Python `scoped`/`ScopedQuery`, Go `handlers.Scoped`/`<Entity>ScopedRepository`) require `@apso/cli` 2.0.0 or later.
 - Before importing them, check the project's CLI version with `apso --version`, upgrade to `@apso/cli` 2.0.0 or later, and run `apso generate` to regenerate `autogen/`. Previously generated `autogen/` folders do not contain the scoped extension helpers.
-- Note that the existing `@apso/cli@^1.4` fallback pins in this plugin (`.mcp.json`, `hooks/check-cli.sh`, and `schema validate` fallbacks) do not resolve 2.0.0. Run `npx -y @apso/cli@^2.0` when generating or regenerating scoped extensions.
+- Before upgrading, inspect existing `bypassRoles` entries in `.apsorc`. On `@apso/cli` 2.0.0 or later, those roles gain cross-tenant access after regeneration (whereas older TypeScript services with auth still filtered direct scope fields for every role), so add tests confirming the intended access policy.
+- Note that the plugin's existing `^1.4` fallback pins (`.mcp.json`, `hooks/check-cli.sh`, and `schema validate` fallbacks) do not resolve 2.0.0. Run `npx -y @apso/cli@^2.0` when generating or regenerating scoped extensions.
 
 ### Custom Routes (`@Scoped` and `@ScopeWhere`)
 
@@ -183,8 +184,8 @@ Add `@Scoped('<Entity>')` to any custom TypeScript controller class or handler i
 - **Startup validation:** an unknown entity, an unscoped entity, or an entity with empty `scopeBy` throws when the controller class is defined (`@Scoped('<entity>'): <entity> is not a tenant-scoped entity`).
 - **Missing key parameters:** if a request hits a route whose params do not name the full entity key, `@Scoped` returns 403 (`The route does not name the key of <Entity>`).
 - **What `@Scoped` checks (and does not):** `@Scoped` checks tenant scope only, not entity permissions (`@Permission`) or relation loads, and it does not filter queries executed inside the handler. Apply `@Permission(...)` separately when enforcing operation permissions.
-- **Pass `@ScopeWhere()` into every query:** inject `@ScopeWhere()` and pass it into every TypeORM query inside the handler, including single-row reads by key. Using `@ScopeWhere()` on a route without `@Scoped` returns 500 (`@ScopeWhere() is used on a route without @Scoped()`).
-- **Never trust caller-supplied tenant IDs:** forbid reading the tenant ID from the request body or query parameters. Always derive tenant scope from verified auth context via `@ScopeWhere()` or `<Entity>ScopedRepository`.
+- **Scope every query with `<Entity>ScopedRepository` or `@ScopeWhere()`:** every query in a decorated handler must use either `<Entity>ScopedRepository` or an explicitly applied `@ScopeWhere()` clause. You only need `@ScopeWhere()` on raw repository or raw SQL queries for the decorated entity, including single-row reads by key. Using `@ScopeWhere()` on a route without `@Scoped` returns 500 (`@ScopeWhere() is used on a route without @Scoped()`).
+- **Never trust caller-supplied tenant IDs:** never read the tenant ID from the request body or query parameters. Always derive tenant scope from verified auth context via `@ScopeWhere()` or `<Entity>ScopedRepository`.
 
 ### Extension Queries (`<Entity>ScopedRepository`)
 
@@ -202,10 +203,10 @@ TypeScript `<Entity>ScopedRepository` behavior:
 Limits and runtime behavior:
 
 - **Unavailable methods:** `ScopedRepository` does **not** expose `create()`, `query()`, or `createQueryBuilder()`. Do not swap `Repository<T>` for `<Entity>ScopedRepository` in code that calls those methods; pass plain objects to `save(...)` instead, or use raw SQL / query-builder code only when necessary with verified `@ScopeWhere()` filtering.
-- **Request context and missing tenant:** calls outside a request context (including `@Public()` or `@SkipScopeCheck()` routes) or when the caller has no tenant throw `ForbiddenException` (403).
+- **Request context and missing tenant:** calls outside a request context (including `@Public()` or `@SkipScopeCheck()` routes) throw `ForbiddenException` (403). An ordinary authenticated caller without a tenant (no `x-api-key` service identity and no `scopeOptions.bypassRoles` role) also receives `ForbiddenException` (403).
 - **Query caching:** passing a `cache` object with `id` is refused with 400 (`A scoped read does not take a cache id`) because TypeORM looks up cached results by id alone.
 - **Relations caveat:** the tenant filter applies to the root entity only, not rows loaded through `relations`.
-- **Service callers and bypass roles:** on `@apso/cli` 2.0.0 or later, valid `x-api-key` service callers and roles in `scopeOptions.bypassRoles` skip tenant checks on generated routes and scoped extension helpers.
+- **Service callers and bypass roles:** on `@apso/cli` 2.0.0 or later, valid `x-api-key` service callers and roles in `scopeOptions.bypassRoles` skip tenant checks on generated routes and scoped extension helpers, and can succeed without a tenant inside a request context.
 
 ### Python and Go Helpers
 
@@ -239,8 +240,8 @@ For every custom route or extension service touching a tenant-owned entity:
 - Seed rows in both workspace A and workspace B.
 - Prove workspace A succeeds with exact expected workspace A rows or counts while workspace B is denied or excluded (never accept a blank denial or empty result as proof).
 - Cover writes when the extension writes rows (create, update, or delete targeting workspace B must be denied or leave workspace B unchanged).
-- Test a caller with no tenant and assert it receives 403 (or `services.ErrForbidden` in Go).
-- For any `.unscoped()` or `.Unscoped(ctx)` path, test both authorized execution and unauthorized rejection.
+- Test an authenticated ordinary user with no tenant and no `bypassRoles` (and no `x-api-key` service identity) and assert it receives 403 (or `services.ErrForbidden` in Go).
+- For any `.unscoped()` or `.Unscoped(ctx)` path, test both authorized execution (including running a trusted background job without HTTP context when applicable) and unauthorized rejection.
 - Run `apso test access` against a local database to verify generated access rules end to end.
 
 ## What NOT to Scope

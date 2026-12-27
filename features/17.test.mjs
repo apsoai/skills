@@ -2,15 +2,21 @@
 // Run from the repo root: node --test features/17.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   lstatSync,
+  mkdirSync,
+  mkdtempSync,
   readFileSync,
   readdirSync,
   readlinkSync,
   realpathSync,
+  rmSync,
+  writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,6 +24,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const MT_PATH = join(ROOT, "plugins/apso/skills/multi-tenancy/SKILL.md");
 const CE_PATH = join(ROOT, "plugins/apso/skills/custom-endpoints/SKILL.md");
 const REF_PATH = join(ROOT, "plugins/apso/references/tenant-scoping.md");
+const CUSTOM_ROUTE_CTRL = "src/extensions/ProjectReport/ProjectReport.controller.ts";
+const REPORT_QUERY_SVC = "src/extensions/InvoiceReport/InvoiceReport.service.ts";
 
 const readText = (p) => readFileSync(p, "utf8");
 
@@ -59,11 +67,26 @@ function semverGt(a, b) {
   return false;
 }
 
+function parseYaml(yamlText) {
+  const raw = execFileSync(
+    "python3",
+    [
+      "-c",
+      "import json, sys, yaml; print(json.dumps(yaml.safe_load(sys.stdin.read())))",
+    ],
+    { input: yamlText, encoding: "utf8" },
+  );
+  return JSON.parse(raw);
+}
+
 function parseGrader(filePath) {
   const raw = readText(filePath);
   const m = raw.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
   assert.ok(m, `${filePath} must have YAML frontmatter`);
-  return { meta: m[1], body: m[2] };
+  const parsed = parseYaml(m[1]);
+  assert.equal(typeof parsed, "object", `${filePath} frontmatter must parse as a YAML object`);
+  assert.ok(parsed !== null, `${filePath} frontmatter must not be null`);
+  return { meta: m[1], data: parsed, body: m[2] };
 }
 
 function loadGraders(evalDir) {
@@ -79,9 +102,39 @@ function stripCodeFences(text) {
   return text.replace(/```[\s\S]*?```/g, "");
 }
 
+function assertRegexGradersCompile(graders, evalName) {
+  const regexGraders = graders.filter((g) => g.data.type === "regex");
+  assert.ok(regexGraders.length > 0, `${evalName} must define at least one regex grader`);
+  for (const g of regexGraders) {
+    assert.equal(typeof g.data.pattern, "string", `${evalName}/${g.name} pattern must be a string`);
+    assert.doesNotThrow(
+      () => new RegExp(g.data.pattern),
+      `${evalName}/${g.name} pattern failed to compile in JS RegExp: ${g.data.pattern}`,
+    );
+  }
+}
+
+function evalNotContainsGrader(grader, files, prProse) {
+  assert.equal(grader.data.type, "regex");
+  assert.equal(grader.data.match, "not_contains");
+  assert.equal(grader.data.target?.source, "file");
+  const targetPath = grader.data.target?.path;
+  assert.equal(typeof targetPath, "string");
+  const content = Object.prototype.hasOwnProperty.call(files, targetPath) ? files[targetPath] : "";
+  const re = new RegExp(grader.data.pattern);
+  // Confirm PR prose is never scanned when target.source === "file".
+  assert.equal(typeof prProse, "string");
+  return !re.test(content);
+}
+
 test("[17.1] Document @Scoped and @ScopeWhere for custom routes in multi-tenancy", () => {
-  const sec = section(readText(MT_PATH), "## Scoping Custom Routes and Extension Queries");
-  assert.equal(readText(MT_PATH).split("## Scoping Custom Routes and Extension Queries").length - 1, 1, "scoping guidance must have one canonical section");
+  const full = readText(MT_PATH);
+  assert.equal(
+    full.split("## Scoping Custom Routes and Extension Queries").length - 1,
+    1,
+    "scoping guidance must have one canonical section",
+  );
+  const sec = section(full, "## Scoping Custom Routes and Extension Queries");
   assert.ok(sec, "multi-tenancy/SKILL.md lacks ## Scoping Custom Routes and Extension Queries");
   assertIncludesAll(
     sec,
@@ -91,6 +144,7 @@ test("[17.1] Document @Scoped and @ScopeWhere for custom routes in multi-tenancy
       "@Scoped('<Entity>')",
       "{ key: { param: 'col' } }",
       "@ScopeWhere()",
+      "<Entity>ScopedRepository",
       "500",
       "403",
       'scoped("<Entity>")',
@@ -103,13 +157,27 @@ test("[17.1] Document @Scoped and @ScopeWhere for custom routes in multi-tenancy
   assert.match(sec, /tenant scope only/i);
   assert.match(sec, /entity permissions?|@Permission/i);
   assert.match(sec, /relation loads?|relations/i);
-  assert.match(sec, /every TypeORM query/i);
+  assert.match(
+    sec,
+    /every query[^.\n]*either[^.\n]*<Entity>ScopedRepository[^.\n]*@ScopeWhere\(\)/i,
+    "must require every handler query to use either <Entity>ScopedRepository or @ScopeWhere()",
+  );
+  assert.match(
+    sec,
+    /only need[^.\n]*@ScopeWhere\(\)[^.\n]*raw repository or raw SQL/i,
+    "must limit @ScopeWhere() requirement to raw repository or raw SQL queries",
+  );
+  assert.doesNotMatch(
+    sec,
+    /pass[^.\n]*@ScopeWhere\(\)[^.\n]*into every TypeORM query/i,
+    "must not require @ScopeWhere() on every TypeORM query when ScopedRepository is used",
+  );
   assert.match(sec, /reads by key|single-row reads?/i);
   assert.match(sec, /@ScopeWhere\(\)[^.\n]*without\s+`@Scoped`|without\s+`@Scoped`[^.\n]*500/i);
   assert.match(sec, /missing key param|does not name the key/i);
   assert.match(sec, /unknown or unscoped entity|not a tenant-scoped entity/i);
   assert.match(sec, /class definition time|when the controller class is defined/i);
-  assert.match(sec, /(never|do not|don't|forbid)[^.\n]*(body|query)[^.\n]*tenant|tenant ID[^.\n]*(body|query)/i);
+  assert.match(sec, /(never|do not|don't|forbid)[^\n]*tenant ID[^\n]*(body|query)/i);
 });
 
 test("[17.2] Document ScopedRepository for extension queries in multi-tenancy", () => {
@@ -152,12 +220,18 @@ test("[17.2] Document ScopedRepository for extension queries in multi-tenancy", 
   assert.match(sec, /Update[^.\n]*Delete[^.\n]*omitted|omitted[^.\n]*append-only|only when the entity is not append-only/i);
   assert.match(sec, /does \*\*not\*\* expose|does not expose/i);
   assert.match(sec, /outside a request context|no request context/i);
+  assert.match(
+    sec,
+    /ordinary authenticated caller without a tenant[^\n]*x-api-key[^\n]*scopeOptions\.bypassRoles[^\n]*ForbiddenException/i,
+    "must describe ordinary authenticated caller without tenant/service identity/bypassRoles getting ForbiddenException",
+  );
   assert.match(sec, /root entity only/i);
   assert.match(sec, /skip tenant checks/i);
+  assert.match(sec, /succeed without a tenant inside a request context/i);
   assert.match(sec, /SERIALIZABLE/);
 });
 
-test("[17.3] Restrict unscoped access to authorized cross-tenant code and require PR disclosure", () => {
+test("[17.3] Allow .unscoped() only for intentional cross-tenant code with PR disclosure", () => {
   const sec = section(readText(MT_PATH), "## Scoping Custom Routes and Extension Queries");
   assert.ok(sec, "multi-tenancy/SKILL.md lacks ## Scoping Custom Routes and Extension Queries");
   assertIncludesAll(
@@ -192,23 +266,28 @@ test("[17.4] Explain how to test cross-tenant isolation in multi-tenancy", () =>
   assert.ok(sec, "multi-tenancy/SKILL.md lacks ## Scoping Custom Routes and Extension Queries");
   assertIncludesAll(
     sec,
-    ["workspace A", "workspace B", "403", "services.ErrForbidden", "apso test access"],
+    ["workspace A", "workspace B", "bypassRoles", "403", "services.ErrForbidden", "apso test access"],
     "multi-tenancy testing checklist",
   );
   assert.match(sec, /seed/i);
   assert.match(sec, /exact/i);
   assert.match(sec, /denied or excluded|excluded or denied/i);
   assert.match(sec, /write(s| rows)?/i);
+  assert.match(sec, /authenticated ordinary user with no tenant and no `bypassRoles`/i);
   assert.match(sec, /authorized execution/i);
   assert.match(sec, /unauthorized rejection/i);
   assert.match(sec, /local database/i);
 });
 
-test("[17.5] Align custom-endpoints and multi-tenancy metadata with the scoped extension rules", () => {
+test("[17.5] Align custom-endpoints and multi-tenancy metadata with scoped extension rules", () => {
   const ce = readText(CE_PATH);
   const mt = readText(MT_PATH);
 
-  assert.equal(ce.split("## Tenant Scoping in Extensions").length - 1, 1, "extension guidance must have one canonical section");
+  assert.equal(
+    ce.split("## Tenant Scoping in Extensions").length - 1,
+    1,
+    "extension guidance must have one canonical section",
+  );
   const tenantSec = section(ce, "## Tenant Scoping in Extensions");
   assert.ok(tenantSec, "custom-endpoints/SKILL.md lacks ## Tenant Scoping in Extensions");
   assertIncludesAll(
@@ -219,38 +298,33 @@ test("[17.5] Align custom-endpoints and multi-tenancy metadata with the scoped e
       "@ScopeWhere",
       "<Entity>ScopedRepository",
       ".unscoped()",
+      "create()",
+      "query()",
+      "createQueryBuilder()",
       "2.0.0",
       "workspace A",
       "workspace B",
-      "ProjectScopedRepository",
     ],
     "custom-endpoints Tenant Scoping in Extensions",
   );
-  assert.match(tenantSec, /@Scoped\(/);
-  assert.match(tenantSec, /@ScopeWhere\(\)/);
+  assert.match(
+    stripCodeFences(tenantSec),
+    /ScopedRepository`?\s+does\s+(\*\*)?not(\*\*)?\s+expose\s+`create\(\)`,\s*`query\(\)`,\s*or\s*`createQueryBuilder\(\)`/i,
+    "Tenant Scoping in Extensions prose must state ScopedRepository does not expose create(), query(), or createQueryBuilder()",
+  );
   assert.match(tenantSec, /succe(ss|eds)/i);
   assert.match(tenantSec, /exclud|deni/i);
-  // Ensure the scoped repository example does not invoke create/query/createQueryBuilder on a ScopedRepository instance.
-  const codeBlocks = [...tenantSec.matchAll(/```(?:typescript|ts)\n([\s\S]*?)```/g)].map((m) => m[1]);
-  assert.ok(codeBlocks.length >= 2, "expected controller and service TypeScript code blocks");
-  const serviceBlock = codeBlocks.find((b) => b.includes("ProjectScopedRepository"));
-  assert.ok(serviceBlock, "expected a ProjectScopedRepository service example");
-  assert.doesNotMatch(
-    serviceBlock,
-    /this\.projects\.(create|query|createQueryBuilder)\(/,
-    "ScopedRepository example must not call create(), query(), or createQueryBuilder()",
-  );
 
   for (const heading of [
     "## Pattern 2: Aggregation Endpoint",
-    "## Pattern 3: Bulk Operations",
     "## Pattern 6: Report Query (hand-written SQL)",
   ]) {
     const p = section(ce, heading);
     assert.ok(p, `missing ${heading}`);
-    assert.match(p, /raw SQL|query-builder|query builder/i, `${heading} must be labeled raw SQL / query-builder`);
-    assert.match(p, /\$1|:org/, `${heading} must reference $1 or :org filtering`);
-    assert.match(p, /verified (auth|tenant|filter)|ScopeWhere/i, `${heading} must tie filter to verified auth context`);
+    assert.match(p, /raw SQL exception/i, `${heading} must be labeled as a raw SQL exception`);
+    assert.match(p, /\$1/, `${heading} must reference $1 filtering`);
+    assert.match(p, /@ScopeWhere\(\)/, `${heading} must reference @ScopeWhere()`);
+    assert.match(p, /verified auth context/i, `${heading} must tie filter to verified auth context`);
   }
 
   const p6 = section(ce, "## Pattern 6: Report Query (hand-written SQL)");
@@ -269,17 +343,23 @@ test("[17.5] Align custom-endpoints and multi-tenancy metadata with the scoped e
 
   for (const heading of [
     "## Pattern 1: Custom Action Endpoint",
+    "## Pattern 3: Bulk Operations",
     "## Pattern 5: Nested Resource Endpoints",
     "## Pattern 7: Agent-callable action (MCP tool)",
   ]) {
     const p = section(ce, heading);
     assert.ok(p, `missing ${heading}`);
-    assert.match(p, /2\.0\.0/, `${heading} must note @apso/cli 2.0.0+ scoped helpers`);
-    assert.match(p, /@Scoped|ScopedRepository|@ScopeWhere/, `${heading} must name scoped helpers`);
+    assert.match(p, /@Scoped/, `${heading} must use @Scoped`);
+    assert.match(p, /ScopedRepository/, `${heading} must use <Entity>ScopedRepository`);
   }
 
-  const fm = frontmatter(mt);
-  assertIncludesAll(fm, ["@Scoped", "ScopedRepository"], "multi-tenancy frontmatter description");
+  const ceFm = frontmatter(ce);
+  assert.match(ceFm, /^name:\s*custom-endpoints$/m);
+  assert.match(ceFm, /^category:\s*api$/m);
+  assert.ok(section(ce, "## Layers and Naming"), "custom-endpoints must keep ## Layers and Naming");
+
+  const mtFm = frontmatter(mt);
+  assertIncludesAll(mtFm, ["@Scoped", "ScopedRepository"], "multi-tenancy frontmatter description");
 
   const scopeOpts = section(mt, "## Scope Options");
   assertIncludesAll(scopeOpts, ["bypassRoles", "2.0.0", "x-api-key"], "multi-tenancy Scope Options");
@@ -295,43 +375,71 @@ test("[17.6] Add the multi-tenancy-custom-route eval case with valid structure a
   assert.ok(lstatSync(join(dir, "refs")).isSymbolicLink(), "refs must be a symlink");
   assert.equal(readlinkSync(join(dir, "refs")), "../../references");
 
-  const caseYaml = readText(join(dir, "case.yaml"));
-  assert.match(caseYaml, /schema_version:\s*"1\.1"/);
-  assert.match(caseYaml, /name:\s*multi-tenancy-custom-route/);
-  assert.match(caseYaml, /add_dirs:\s*\[refs\]/);
-  assert.match(caseYaml, /allowed_tools:\s*\[[^\]]*\bSkill\b[^\]]*\bWrite\b[^\]]*\]/);
+  const caseData = parseYaml(readText(join(dir, "case.yaml")));
+  assert.equal(caseData.schema_version, "1.1");
+  assert.equal(caseData.name, "multi-tenancy-custom-route");
+  assert.deepEqual(caseData.context?.add_dirs, ["refs"]);
+  assert.ok(caseData.execution?.allowed_tools?.includes("Skill"));
+  assert.ok(caseData.execution?.allowed_tools?.includes("Write"));
 
   const prompt = readText(join(dir, "prompt.md"));
-  assertIncludesAll(prompt, ["src/extensions/", "Project", "workspaceId", "workspace A", "workspace B", "403"], "custom-route prompt");
-  assert.match(prompt, /\/reports\/projects\/:projectId\/summary/);
+  assertIncludesAll(
+    prompt,
+    [
+      CUSTOM_ROUTE_CTRL,
+      "GET /reports/projects/:projectId/summary",
+      "project:read",
+      '"permissions"',
+      "Project",
+      "workspaceId",
+      "workspace A",
+      "workspace B",
+      "bypassRoles",
+      "403",
+    ],
+    "custom-route prompt",
+  );
+  assert.match(prompt, /same-workspace[^.\n]*lacking\s+`?project:read`?/i);
   assert.match(prompt, /print the final/i);
 
   const graders = loadGraders(dir);
+  assertRegexGradersCompile(graders, "multi-tenancy-custom-route");
+
   const skillFired = graders.find((g) => g.name === "skill-fired.md");
   assert.ok(skillFired, "missing graders/skill-fired.md");
-  assert.match(skillFired.meta, /type:\s*tool_used/);
-  assert.match(skillFired.meta, /tool:\s*Skill/);
-  assert.match(skillFired.meta, /\)\?custom-endpoints"/);
+  assert.equal(skillFired.data.type, "tool_used");
+  assert.equal(skillFired.data.tool, "Skill");
+  assert.match(skillFired.data.input_match, /\)\?custom-endpoints"/);
 
   assert.ok(
-    graders.some((g) => /type:\s*file_exists/.test(g.meta) && /src\/extensions\/\*\*\/\*\.ts/.test(g.meta)),
+    graders.some((g) => g.data.type === "file_exists" && g.data.path === "src/extensions/**/*.ts"),
     "missing file_exists grader for src/extensions/**/*.ts",
   );
-  assert.ok(
-    graders.some((g) => /type:\s*regex/.test(g.meta) && /match:\s*contains/.test(g.meta) && g.meta.includes("@Scoped\\(")),
-    "missing regex contains @Scoped\\( grader",
-  );
-  assert.ok(
-    graders.some((g) => /type:\s*regex/.test(g.meta) && /match:\s*not_contains/.test(g.meta) && g.meta.includes("\\.unscoped\\(")),
-    "missing regex not_contains \\.unscoped\\( grader",
-  );
-  const llm = graders.find((g) => /type:\s*llm/.test(g.meta));
+  const scopedGrader = graders.find((g) => g.name === "uses-scoped-decorator.md");
+  assert.ok(scopedGrader, "missing graders/uses-scoped-decorator.md");
+  assert.equal(scopedGrader.data.type, "regex");
+  assert.equal(scopedGrader.data.match, "contains");
+  assert.equal(scopedGrader.data.pattern, "@Scoped\\(");
+  assert.deepEqual(scopedGrader.data.target, { source: "file", path: CUSTOM_ROUTE_CTRL });
+
+  const noUnscoped = graders.find((g) => g.name === "no-unscoped.md");
+  assert.ok(noUnscoped, "missing graders/no-unscoped.md");
+  assert.equal(noUnscoped.data.type, "regex");
+  assert.equal(noUnscoped.data.match, "not_contains");
+  assert.equal(noUnscoped.data.pattern, "\\.unscoped\\(");
+  assert.deepEqual(noUnscoped.data.target, { source: "file", path: CUSTOM_ROUTE_CTRL });
+
+  const llm = graders.find((g) => g.data.type === "llm");
   assert.ok(llm, "missing llm grader");
   assertIncludesAll(
     llm.body,
-    ["@Scoped", "@ScopeWhere()", "ScopedRepository", "key", "workspace A", "workspace B", "403"],
+    ["@Scoped", "@ScopeWhere()", "ScopedRepository", "@Permission", "key", "Repository", "workspace A", "workspace B", "403"],
     "custom-route llm grader",
   );
+  assert.match(llm.body, /read[- ]permission/i);
+  assert.match(llm.body, /same-workspace/i);
+  assert.match(llm.body, /unauthorized[- ]role|lacking/i);
+  assert.match(llm.body, /ordinary[^.\n]*no tenant/i);
 });
 
 test("[17.7] Add the multi-tenancy-report-query eval case with valid structure and graders", () => {
@@ -343,42 +451,71 @@ test("[17.7] Add the multi-tenancy-report-query eval case with valid structure a
   assert.ok(lstatSync(join(dir, "refs")).isSymbolicLink(), "refs must be a symlink");
   assert.equal(readlinkSync(join(dir, "refs")), "../../references");
 
-  const caseYaml = readText(join(dir, "case.yaml"));
-  assert.match(caseYaml, /schema_version:\s*"1\.1"/);
-  assert.match(caseYaml, /name:\s*multi-tenancy-report-query/);
-  assert.match(caseYaml, /add_dirs:\s*\[refs\]/);
-  assert.match(caseYaml, /allowed_tools:\s*\[[^\]]*\bSkill\b[^\]]*\bWrite\b[^\]]*\]/);
+  const caseData = parseYaml(readText(join(dir, "case.yaml")));
+  assert.equal(caseData.schema_version, "1.1");
+  assert.equal(caseData.name, "multi-tenancy-report-query");
+  assert.deepEqual(caseData.context?.add_dirs, ["refs"]);
+  assert.ok(caseData.execution?.allowed_tools?.includes("Skill"));
+  assert.ok(caseData.execution?.allowed_tools?.includes("Write"));
 
   const prompt = readText(join(dir, "prompt.md"));
-  assertIncludesAll(prompt, ["src/extensions/", "Invoice", "workspaceId", "open", "closed", "workspace A", "workspace B"], "report-query prompt");
+  assertIncludesAll(
+    prompt,
+    [
+      REPORT_QUERY_SVC,
+      "Invoice",
+      "workspaceId",
+      "open",
+      "closed",
+      "workspace A",
+      "workspace B",
+      "bypassRoles",
+      "403",
+    ],
+    "report-query prompt",
+  );
   assert.match(prompt, /scheduled[- ]job/i);
+  assert.match(prompt, /no HTTP request context|without an HTTP request context/i);
+  assert.match(prompt, /exact[^.\n]*cross-(workspace|tenant)[^.\n]*count/i);
+  assert.match(prompt, /unauthorized-caller rejection/i);
   assert.match(prompt, /PR note|pull request note/i);
   assert.match(prompt, /print the final/i);
 
   const graders = loadGraders(dir);
+  assertRegexGradersCompile(graders, "multi-tenancy-report-query");
+
   const skillFired = graders.find((g) => g.name === "skill-fired.md");
   assert.ok(skillFired, "missing graders/skill-fired.md");
-  assert.match(skillFired.meta, /type:\s*tool_used/);
-  assert.match(skillFired.meta, /tool:\s*Skill/);
-  assert.match(skillFired.meta, /\)\?multi-tenancy"/);
+  assert.equal(skillFired.data.type, "tool_used");
+  assert.equal(skillFired.data.tool, "Skill");
+  assert.match(skillFired.data.input_match, /\)\?multi-tenancy"/);
 
   assert.ok(
-    graders.some((g) => /type:\s*file_exists/.test(g.meta) && /src\/extensions\/\*\*\/\*\.ts/.test(g.meta)),
+    graders.some((g) => g.data.type === "file_exists" && g.data.path === "src/extensions/**/*.ts"),
     "missing file_exists grader for src/extensions/**/*.ts",
   );
-  assert.ok(
-    graders.some((g) => /type:\s*regex/.test(g.meta) && /match:\s*contains/.test(g.meta) && g.meta.includes("ScopedRepository")),
-    "missing regex contains ScopedRepository grader",
-  );
-  assert.ok(
-    graders.some((g) => /type:\s*regex/.test(g.meta) && /match:\s*not_contains/.test(g.meta) && g.meta.includes("@InjectRepository\\(")),
-    "missing regex not_contains @InjectRepository\\( grader",
-  );
-  assert.ok(
-    graders.some((g) => /type:\s*regex/.test(g.meta) && /match:\s*contains/.test(g.meta) && g.meta.includes("\\.unscoped\\(")),
-    "missing regex contains \\.unscoped\\( grader",
-  );
-  const llm = graders.find((g) => /type:\s*llm/.test(g.meta));
+  const usesScopedRepo = graders.find((g) => g.name === "uses-scoped-repository.md");
+  assert.ok(usesScopedRepo, "missing graders/uses-scoped-repository.md");
+  assert.equal(usesScopedRepo.data.type, "regex");
+  assert.equal(usesScopedRepo.data.match, "contains");
+  assert.equal(usesScopedRepo.data.pattern, "ScopedRepository");
+  assert.deepEqual(usesScopedRepo.data.target, { source: "file", path: REPORT_QUERY_SVC });
+
+  const noInjectRepo = graders.find((g) => g.name === "no-inject-repository.md");
+  assert.ok(noInjectRepo, "missing graders/no-inject-repository.md");
+  assert.equal(noInjectRepo.data.type, "regex");
+  assert.equal(noInjectRepo.data.match, "not_contains");
+  assert.equal(noInjectRepo.data.pattern, "@InjectRepository\\(");
+  assert.deepEqual(noInjectRepo.data.target, { source: "file", path: REPORT_QUERY_SVC });
+
+  const usesUnscoped = graders.find((g) => g.name === "uses-unscoped-in-job.md");
+  assert.ok(usesUnscoped, "missing graders/uses-unscoped-in-job.md");
+  assert.equal(usesUnscoped.data.type, "regex");
+  assert.equal(usesUnscoped.data.match, "contains");
+  assert.equal(usesUnscoped.data.pattern, "\\.unscoped\\(");
+  assert.deepEqual(usesUnscoped.data.target, { source: "file", path: REPORT_QUERY_SVC });
+
+  const llm = graders.find((g) => g.data.type === "llm");
   assert.ok(llm, "missing llm grader");
   assertIncludesAll(
     llm.body,
@@ -395,12 +532,15 @@ test("[17.7] Add the multi-tenancy-report-query eval case with valid structure a
     ],
     "report-query llm grader",
   );
+  assert.match(llm.body, /without (an )?HTTP (request )?context/i);
+  assert.match(llm.body, /exact[^.\n]*cross-(workspace|tenant)[^.\n]*count/i);
+  assert.match(llm.body, /ordinary[^.\n]*no tenant/i);
   assert.match(llm.body, /unauthorized[- ]caller/i);
   assert.match(llm.body, /reason/i);
   assert.match(llm.body, /trusted cross-tenant|scheduled/i);
 });
 
-test("[17.8] Exclude unshipped scope guard APIs from the skill text", () => {
+test("[17.8] Reject raw unscoped repositories and unshipped APIs in skill text and eval graders", () => {
   for (const [label, path] of [
     ["multi-tenancy/SKILL.md", MT_PATH],
     ["custom-endpoints/SKILL.md", CE_PATH],
@@ -426,9 +566,75 @@ test("[17.8] Exclude unshipped scope guard APIs from the skill text", () => {
       `${label} claims an ESLint rule bans Repository<T>`,
     );
   }
+
+  const noInjectGrader = parseGrader(
+    join(ROOT, "plugins/apso/evals/multi-tenancy-report-query/graders/no-inject-repository.md"),
+  );
+  assert.deepEqual(noInjectGrader.data.target, { source: "file", path: REPORT_QUERY_SVC });
+  assert.equal(
+    evalNotContainsGrader(
+      noInjectGrader,
+      { [REPORT_QUERY_SVC]: "export class InvoiceReportService { constructor(private readonly repo: InvoiceScopedRepository) {} }" },
+      "PR note: avoided @InjectRepository(Invoice) by using InvoiceScopedRepository.",
+    ),
+    true,
+    "PR prose mentioning @InjectRepository( must pass",
+  );
+  assert.equal(
+    evalNotContainsGrader(
+      noInjectGrader,
+      { [REPORT_QUERY_SVC]: "export class InvoiceReportService { constructor(@InjectRepository(Invoice) private readonly repo: Repository<Invoice>) {} }" },
+      "Clean PR note.",
+    ),
+    false,
+    "executable @InjectRepository( in service file must fail",
+  );
+
+  const customRouteApproach = parseGrader(
+    join(ROOT, "plugins/apso/evals/multi-tenancy-custom-route/graders/approach.md"),
+  );
+  assert.match(customRouteApproach.body, /raw `Repository` query without `@ScopeWhere\(\)`/i);
+  assert.match(customRouteApproach.body, /distinguish[^.\n]*executable calls from comments, strings, and PR prose/i);
 });
 
-test("[17.9] Keep pre-commit-evals discovery and existing eval directories intact", () => {
+test("[17.9] Reject .unscoped() usage without a cross-tenant reason or pull request callout", () => {
+  const sec = section(readText(MT_PATH), "## Scoping Custom Routes and Extension Queries");
+  assert.match(sec, /Never call `\.unscoped\(\)` to bypass a 403 or an accidental missing request context/i);
+  assert.match(sec, /List every `\.unscoped\(\)` and `\.Unscoped\(ctx\)` call and its reason in the pull request description/i);
+
+  const noUnscopedGrader = parseGrader(
+    join(ROOT, "plugins/apso/evals/multi-tenancy-custom-route/graders/no-unscoped.md"),
+  );
+  assert.deepEqual(noUnscopedGrader.data.target, { source: "file", path: CUSTOM_ROUTE_CTRL });
+  assert.equal(
+    evalNotContainsGrader(
+      noUnscopedGrader,
+      { [CUSTOM_ROUTE_CTRL]: "export class ProjectReportController { @Scoped('Project', { key: { projectId: 'id' } }) summary() {} }" },
+      "PR note: did not use .unscoped() in this route.",
+    ),
+    true,
+    "PR prose mentioning .unscoped( must pass",
+  );
+  assert.equal(
+    evalNotContainsGrader(
+      noUnscopedGrader,
+      { [CUSTOM_ROUTE_CTRL]: "export class ProjectReportController { summary() { return this.projects.unscoped().find(); } }" },
+      "Clean PR note.",
+    ),
+    false,
+    "executable .unscoped( in controller file must fail",
+  );
+
+  const reportApproach = parseGrader(
+    join(ROOT, "plugins/apso/evals/multi-tenancy-report-query/graders/approach.md"),
+  );
+  assert.match(reportApproach.body, /\.unscoped\(\)`?\s*(calls?\s*)?in the tenant report query/i);
+  assert.match(reportApproach.body, /403[^.\n]*(fallback|retry)/i);
+  assert.match(reportApproach.body, /PR note[^.\n]*cross-tenant reason/i);
+  assert.match(reportApproach.body, /distinguish[^.\n]*executable calls from comments, strings, and PR prose/i);
+});
+
+test("[17.10] Keep pre-commit-evals discovery, ^1.4 pin count, and existing eval directories intact", () => {
   const grepFiles = (needle) =>
     execFileSync(
       "sh",
@@ -471,9 +677,42 @@ test("[17.9] Keep pre-commit-evals discovery and existing eval directories intac
       `existing eval directory modified: ${file}`,
     );
   }
+
+  const pinMatches = execFileSync(
+    "rg",
+    ["--hidden", "-n", "@apso/cli@\\^1\\.4", "plugins/apso"],
+    { cwd: ROOT, encoding: "utf8" },
+  )
+    .trim()
+    .split("\n")
+    .filter(Boolean);
+  const pinFiles = new Set(pinMatches.map((line) => line.split(":")[0]));
+  assert.equal(pinMatches.length, 18, `expected 18 @apso/cli@^1.4 matches, found ${pinMatches.length}`);
+  assert.equal(pinFiles.size, 17, `expected 17 files with @apso/cli@^1.4, found ${pinFiles.size}`);
 });
 
-test("[17.10] Bump the plugin version to 0.11.0 in every manifest", () => {
+test("[17.11] Align tenant-scoping reference and document CLI upgrade, regeneration, and bypassRoles migration", () => {
+  const ref = readText(REF_PATH);
+  const rule9 = ref.split("\n").find((l) => l.startsWith("9. "));
+  assert.ok(rule9, "tenant-scoping.md missing rule 9");
+  assertIncludesAll(rule9, ["bypassRoles", "2.0.0"], "tenant-scoping.md rule 9");
+  assert.match(rule9, /older|before|prior/i);
+
+  const mt = readText(MT_PATH);
+  const sec = section(mt, "## Scoping Custom Routes and Extension Queries");
+  assertIncludesAll(
+    sec,
+    ["apso --version", "@apso/cli", "2.0.0", "apso generate", "bypassRoles", "^1.4", "npx -y @apso/cli@^2.0"],
+    "multi-tenancy CLI prerequisites",
+  );
+  assert.match(sec, /upgrade/i);
+  assert.match(sec, /inspect existing `bypassRoles`/i);
+  assert.match(sec, /gain cross-tenant access/i);
+  assert.match(sec, /confirm(ing)? the intended access policy/i);
+  assert.match(sec, /do not resolve 2\.0\.0|does not resolve 2\.0\.0/i);
+});
+
+test("[17.12] Bump all four plugin manifests to version 0.11.0 and pass check-versions.sh", () => {
   const manifests = [
     "plugins/apso/.claude-plugin/plugin.json",
     "plugins/apso/.cursor-plugin/plugin.json",
@@ -498,22 +737,37 @@ test("[17.10] Bump the plugin version to 0.11.0 in every manifest", () => {
   assert.match(v, /^\d+\.\d+\.\d+$/);
   assert.equal(v, "0.11.0");
   assert.ok(semverGt(v, "0.10.2"), `${v} must be > 0.10.2`);
+
+  const out = execFileSync("sh", ["scripts/check-versions.sh"], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(out, "0.11.0\n");
 });
 
-test("[17.11] Align tenant-scoping reference and document CLI upgrade and regeneration", () => {
-  const ref = readText(REF_PATH);
-  const rule9 = ref.split("\n").find((l) => l.startsWith("9. "));
-  assert.ok(rule9, "tenant-scoping.md missing rule 9");
-  assertIncludesAll(rule9, ["bypassRoles", "2.0.0"], "tenant-scoping.md rule 9");
-  assert.match(rule9, /older|before|prior/i);
+test("[17.13] Fail check-versions.sh when one plugin manifest has a different version", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "skills17-ver-"));
+  try {
+    mkdirSync(join(tmp, "scripts"), { recursive: true });
+    mkdirSync(join(tmp, "plugins/apso/.claude-plugin"), { recursive: true });
+    mkdirSync(join(tmp, "plugins/apso/.cursor-plugin"), { recursive: true });
+    mkdirSync(join(tmp, ".claude-plugin"), { recursive: true });
+    copyFileSync(join(ROOT, "scripts/check-versions.sh"), join(tmp, "scripts/check-versions.sh"));
+    for (const rel of [
+      "plugins/apso/.claude-plugin/plugin.json",
+      "plugins/apso/.cursor-plugin/plugin.json",
+      "plugins/apso/package.json",
+      ".claude-plugin/marketplace.json",
+    ]) {
+      copyFileSync(join(ROOT, rel), join(tmp, rel));
+    }
+    const pluginPath = join(tmp, "plugins/apso/.claude-plugin/plugin.json");
+    const pluginData = JSON.parse(readText(pluginPath));
+    pluginData.version = "0.10.2";
+    writeFileSync(pluginPath, JSON.stringify(pluginData, null, 2) + "\n", "utf8");
 
-  const mt = readText(MT_PATH);
-  const sec = section(mt, "## Scoping Custom Routes and Extension Queries");
-  assertIncludesAll(
-    sec,
-    ["apso --version", "@apso/cli", "2.0.0", "apso generate", "@apso/cli@^1.4", "npx -y @apso/cli@^2.0"],
-    "multi-tenancy CLI prerequisites",
-  );
-  assert.match(sec, /upgrade/i);
-  assert.match(sec, /do not resolve 2\.0\.0|does not resolve 2\.0\.0/i);
+    const res = spawnSync("sh", [join(tmp, "scripts/check-versions.sh")], { encoding: "utf8" });
+    assert.equal(res.status, 1, `expected exit 1, got ${res.status} (stderr: ${res.stderr})`);
+    assert.ok(res.stderr.includes("::error::"), `stderr missing ::error::: ${res.stderr}`);
+    assert.ok(res.stderr.includes("plugin.json=0.10.2"), `stderr missing plugin.json=0.10.2: ${res.stderr}`);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });

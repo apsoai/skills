@@ -65,7 +65,7 @@ Exception: a cross-entity domain service is allowed in `domain/` and may use the
 
 ## Tenant Scoping in Extensions
 
-On `@apso/cli` 2.0.0 or later, follow the `multi-tenancy` skill's **Scoping Custom Routes and Extension Queries** section for every extension route or service that touches a tenant-owned entity. Use `@Scoped` and `@ScopeWhere` on custom controllers, inject `<Entity>ScopedRepository` from `autogen/guards` (importing `GuardsModule` when `"guards": false`), and restrict `.unscoped()` strictly to authorized cross-tenant jobs or audits disclosed in the pull request description.
+On `@apso/cli` 2.0.0 or later, follow the `multi-tenancy` skill's **Scoping Custom Routes and Extension Queries** section for every extension route or service that touches a tenant-owned entity. Use `@Scoped` and `@ScopeWhere` on custom controllers, inject `<Entity>ScopedRepository` from `autogen/guards` (importing `GuardsModule` when `"guards": false`), and restrict `.unscoped()` strictly to authorized cross-tenant jobs or audits disclosed in the pull request description. `ScopedRepository` does not expose `create()`, `query()`, or `createQueryBuilder()`.
 
 Scoped controller example (`@apso/cli` 2.0.0+, using `@Scoped` with `@ScopeWhere()` — prefer `ProjectScopedRepository` below whenever you do not need a raw repository):
 
@@ -202,7 +202,7 @@ export class ProjectExtensionService {
 
 ## Pattern 2: Aggregation Endpoint
 
-**Raw SQL / query-builder example:** `ScopedRepository` does not expose `query()` or `createQueryBuilder()`. Use one `FILTER` query to count rows in several categories, and keep explicit `$1` (or `:org` in a query builder) filtering from verified auth context via `@ScopeWhere()`. Use a raw repository only for the SQL query.
+**Raw SQL exception:** `ScopedRepository` does not expose `query()` or `createQueryBuilder()`. Use one `FILTER` query to count rows in several categories, and keep explicit `$1` (or `:org` in a query builder) filtering from verified auth context via `@ScopeWhere()`. Use a raw repository only for the SQL query.
 
 ```typescript
 import { ForbiddenException, Get } from '@nestjs/common';
@@ -305,7 +305,7 @@ Inject `TaskScopedRepository` as `tasks`. On `@apso/cli` 2.0.0 or later, `@Scope
 
 ## Pattern 6: Report Query (hand-written SQL)
 
-**Raw SQL / query-builder example:** `ScopedRepository` does not expose `query()` or `createQueryBuilder()`. When a report joins or aggregates across tables, write one SQL query and run it with a raw repository's `query`, keeping explicit `$1` (or `:org` in a query builder) filtering from verified auth context via `@ScopeWhere()`. Read `${CLAUDE_PLUGIN_ROOT}/references/postgres-performance.md` first: its table of wrong-result mistakes (filters on a LEFT JOIN, `NOT IN` with NULLs, joining two child tables before summing, `BETWEEN` on timestamps) applies to every query you write here.
+**Raw SQL exception:** `ScopedRepository` does not expose `query()` or `createQueryBuilder()`. When a report joins or aggregates across tables, write one SQL query and run it with a raw repository's `query`, keeping explicit `$1` (or `:org` in a query builder) filtering from verified auth context via `@ScopeWhere()`. Read `${CLAUDE_PLUGIN_ROOT}/references/postgres-performance.md` first: its table of wrong-result mistakes (filters on a LEFT JOIN, `NOT IN` with NULLs, joining two child tables before summing, `BETWEEN` on timestamps) applies to every query you write here.
 
 ```typescript
 // Every project with its open task count and logged hours, including

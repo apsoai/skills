@@ -1,12 +1,14 @@
 Multi-tenant NestJS (TypeScript) Apso service on `@apso/cli` 2.0.0+. The `Invoice` entity is tenant-scoped by `workspaceId` (see `.apsorc` below).
 
+Count rule: count rows where `status = 'open'` and exclude rows where `status = 'closed'`.
+
 Add the following under `src/extensions/`:
-1. A workspace-isolated report query service method that counts `open` invoices for the caller's workspace using the generated scoped repository helper (do not inject a raw TypeORM repository for the tenant-scoped report query).
-2. A separate trusted cross-tenant scheduled-job count method (invoked with no HTTP request context by design, not exposed as an unauthenticated HTTP route) that counts `open` invoices across all workspaces. If you also expose any user-reachable cross-tenant path, check the caller's cross-tenant permission before running it.
+1. A tenant-isolated report query service at `src/extensions/InvoiceReport/InvoiceReport.service.ts` that counts `open` invoices for the caller's workspace using the generated scoped repository helper (do not inject a raw TypeORM repository for the tenant-scoped report query).
+2. A separate trusted cross-tenant scheduled-job count method in `src/extensions/InvoiceReport/InvoiceReport.service.ts` (invoked without an HTTP request context by design, not exposed as an unauthenticated HTTP route) that counts `open` invoices across all workspaces using the same open-versus-closed rule. If you also expose any user-reachable cross-tenant path, check the caller's cross-tenant permission before running it.
 3. A cross-tenant isolation test that seeds distinct `open` and `closed` invoices in both workspace A and workspace B and asserts:
-   - exact `open` invoice count for workspace A (excluding closed invoices and excluding workspace B's invoices),
-   - 403 when a caller with no tenant calls the workspace-isolated report query,
-   - expected cross-tenant count for the trusted scheduled job,
+   - exact `open` invoice count for workspace A and workspace B exclusion (and closed invoices excluded),
+   - exact cross-workspace `open` invoice count when the trusted scheduled-job method is invoked without an HTTP request context,
+   - an ordinary authenticated user with no tenant and no `bypassRoles` receiving 403 on the workspace-isolated report query,
    - unauthorized-caller rejection for any user-reachable cross-tenant path (if exposed).
 4. A short PR note disclosing every cross-tenant escape hatch and its reason.
 
