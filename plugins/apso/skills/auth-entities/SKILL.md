@@ -106,7 +106,7 @@ Connect users to organizations with a junction table for role assignment.
 
 ## Pattern 3: RBAC (Role-Based Access Control)
 
-For apps with granular permissions beyond simple role enums.
+For apps where organizations define custom roles with fine-grained permissions on resources, define a shared `Permission` catalog entity (`resource`, `action`) and link `Role` to `Permission` with a `ManyToMany` relationship. Do not put inline `(resource, action)` fields on a child table linked `ManyToOne` to `Role`; reuse the `Permission` catalog across roles via `ManyToMany`.
 
 ```json
 {
