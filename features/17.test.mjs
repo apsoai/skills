@@ -712,7 +712,7 @@ test("[17.11] Align tenant-scoping reference and document CLI upgrade, regenerat
   assert.match(sec, /\^2\.1` CLI fallback for `apso generate`/);
 });
 
-test("[17.12] Bump all four plugin manifests to version 0.11.1 and pass check-versions.sh", () => {
+test("[17.12] Bump all four plugin manifests to version 0.12.0 and pass check-versions.sh", () => {
   const manifests = [
     "plugins/apso/.claude-plugin/plugin.json",
     "plugins/apso/.cursor-plugin/plugin.json",
@@ -735,11 +735,11 @@ test("[17.12] Bump all four plugin manifests to version 0.11.1 and pass check-ve
   assert.equal(new Set(versions).size, 1, `manifest versions disagree: ${versions.join(", ")}`);
   const v = versions[0];
   assert.match(v, /^\d+\.\d+\.\d+$/);
-  assert.equal(v, "0.11.1");
+  assert.equal(v, "0.12.0");
   assert.ok(semverGt(v, "0.11.0"), `${v} must be > 0.11.0`);
 
   const out = execFileSync("sh", ["scripts/check-versions.sh"], { cwd: ROOT, encoding: "utf8" });
-  assert.equal(out, "0.11.1\n");
+  assert.equal(out, "0.12.0\n");
 });
 
 test("[17.13] Fail check-versions.sh when one plugin manifest has a different version", () => {

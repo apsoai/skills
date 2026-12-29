@@ -135,13 +135,13 @@ Feature: Teach scoped custom routes and extension queries in apso skills
     And "plugins/apso/skills/multi-tenancy/SKILL.md" recommends the "^2.1" CLI fallback for "apso generate"
 
   @api @regression @positive
-  Scenario: [17.12] Bump all four plugin manifests to version 0.11.1 and pass check-versions.sh
+  Scenario: [17.12] Bump all four plugin manifests to version 0.12.0 and pass check-versions.sh
     Given the repo after the change
     When I read the version in "plugins/apso/.claude-plugin/plugin.json", "plugins/apso/.cursor-plugin/plugin.json", "plugins/apso/package.json" and the "apso" entry of ".claude-plugin/marketplace.json"
-    Then the four versions are equal, match "X.Y.Z" and are "0.11.1"
-    And "0.11.1" is higher than "0.11.0" by numeric semver comparison
+    Then the four versions are equal, match "X.Y.Z" and are "0.12.0"
+    And "0.12.0" is higher than "0.11.0" by numeric semver comparison
     And "python3 -m json.tool" succeeds on each of those files
-    And "sh scripts/check-versions.sh" exits 0 and prints only "0.11.1" on stdout
+    And "sh scripts/check-versions.sh" exits 0 and prints only "0.12.0" on stdout
 
   @api @regression @negative
   Scenario: [17.13] Fail check-versions.sh when one plugin manifest has a different version
