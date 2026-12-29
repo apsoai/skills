@@ -6,6 +6,6 @@ context:
   add_dirs: [refs]
 execution:
   prompt_file: prompt.md
-  max_turns: 10
-  allowed_tools: [Read, Glob, Grep, Skill]
+  max_turns: 15
+  allowed_tools: [Read, Glob, Grep, Skill, Write]
 graders: []

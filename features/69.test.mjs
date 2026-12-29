@@ -99,6 +99,8 @@ test('[69.6] discovery links, release metadata and eval coverage are complete', 
   for(const p of ['README.md','plugins/apso/README.md','plugins/apso/references/architecture/taxonomy.md']) assert.ok(read(p).includes('api-client'));
   const evalRoot = 'plugins/apso/evals/api-client-worker/';
   assert.match(read(evalRoot+'case.yaml'),/add_dirs: \[refs\]/);
+  // The prompt asks the agent to write integration.md, so the case must allow Write.
+  assert.match(read(evalRoot+'case.yaml'),/allowed_tools: \[[^\]]*\bWrite\b[^\]]*\]/);
   assert.match(read(evalRoot+'graders/skill-fired.md'),/tool: Skill/);
   assert.ok(existsSync(join(root,evalRoot,'refs')));
   assert.match(read(evalRoot+'prompt.md'),/WebhookEvents/);
