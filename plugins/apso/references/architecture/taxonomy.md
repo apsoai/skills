@@ -11,7 +11,7 @@ Every shippable skill is assigned to exactly one of four locked categories. The 
 | **data** | Schema design and data-modeling patterns | `schema-designer`, `schema-review`, `schema-migration`, `multi-tenancy`, `hierarchical-data`, `tagging-taxonomy`, `soft-delete`, `audit-trail`, `workflow-state` |
 | **api** | Generating and extending the REST API surface | `api-builder`, `custom-endpoints` |
 | **auth** | Authentication and authorization | `auth-setup`, `auth-entities` |
-| **integrations** | Wiring the API to the outside world | `notification-system`, `file-storage`, `domain-events` |
+| **integrations** | Wiring the API to the outside world | `api-client`, `notification-system`, `file-storage`, `domain-events` |
 
 The four buckets are **locked**: new skills are assigned to one of these, not to new top-level categories. If a skill does not fit, that is a signal to reconsider the skill's scope rather than to grow the taxonomy.
 

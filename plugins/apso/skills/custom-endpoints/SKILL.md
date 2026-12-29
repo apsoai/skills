@@ -8,6 +8,10 @@ description: Add custom business logic endpoints beyond generated CRUD, or repla
 
 Add business logic beyond generated CRUD. Nest adapters (controllers, modules and the providers they call) go in `src/extensions/`. Framework-free business logic and ports go in `src/domain/`. Both survive code regeneration.
 
+## Calling the API
+
+Use [api-client](../api-client/SKILL.md) for SDK calls to generated CRUD. Raw fetch to Apso is reserved for custom extension routes. For service-key calls, keep the provisioned key server-side and have browser apps call their authenticated backend proxy with authorization and tenant scope checks. Apso Cloud provisions service authentication. Do not manually configure `APSO_API_KEY` on the hosted service. Local and self-hosted configuration is separate. End-user Bearer authentication remains available where configured.
+
 ## How Extensions Work
 
 Generated code lives in `src/autogen/`. Hand-written Nest adapters live in `src/extensions/`, and framework-free business logic and ports live in `src/domain/`. `apso generate` overwrites only `autogen/` and preserves `extensions/` and `domain/`.

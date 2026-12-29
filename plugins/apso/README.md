@@ -47,6 +47,7 @@ claude mcp add apso -- npx @apso/cli mcp serve
 
 | Skill | What it does |
 |-------|-------------|
+| **api-client** | Call generated CRUD through the SDK with server-side service credentials |
 | **api-builder** | Generate a production-ready REST API from a schema |
 | **auth-setup** | Add authentication and multi-tenancy to an API |
 | **custom-endpoints** | Add business logic beyond generated CRUD |
@@ -75,7 +76,7 @@ The plugin adds a `PreToolUse` hook, `hooks/guard-autogen.sh`, that blocks the E
 apso/
 ├── .claude-plugin/plugin.json   # Manifest
 ├── .mcp.json                    # Apso MCP server (connector)
-├── skills/                      # 16 schema + API skills
+├── skills/                      # 17 schema + API skills
 └── references/                  # Apso schema guide
 ```
 

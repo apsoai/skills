@@ -85,29 +85,33 @@ curl http://localhost:3001/health
 open http://localhost:3001/api/docs
 
 # Test CRUD
-curl http://localhost:3001/{entities}
+curl -H "x-api-key: $SERVICE_API_KEY" -H "X-Crud-Dialect: postgrest" 'http://localhost:3001/WebhookEvents?decision=eq.pending&limit=10&offset=20'
 ```
 
 ## Generated API Endpoints
 
-For each entity, you get:
+Use the route emitted for your entity. For an example named WebhookEvents, you get:
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/{entities}` | List all (paginated) |
-| `GET` | `/{entities}/:id` | Get by ID |
-| `POST` | `/{entities}` | Create new |
-| `PUT` | `/{entities}/:id` | Full update |
-| `PATCH` | `/{entities}/:id` | Partial update |
-| `DELETE` | `/{entities}/:id` | Delete |
+| `GET` | `/WebhookEvents` | List all (paginated) |
+| `GET` | `/WebhookEvents/:id` | Get by ID |
+| `POST` | `/WebhookEvents` | Create new |
+| `PUT` | `/WebhookEvents/:id` | Full update |
+| `PATCH` | `/WebhookEvents/:id` | Partial update |
+| `DELETE` | `/WebhookEvents/:id` | Delete |
 
 ### Query Parameters
 
-- `?page=1&limit=10` — Pagination
-- `?sort=created_at&order=desc` — Sorting
-- `?status=active` — Field filtering
-- `?search=keyword` — Full-text search
-- `?include=organization,user` — Eager load relations
+Use the PostgREST dialect for generated reads. Preserve the generated route's casing and pluralization. For the example entity, the protocol reference is:
+
+```text
+GET /WebhookEvents?decision=eq.pending&limit=10&offset=20
+```
+
+Equality uses `col=eq.val`. Use `limit` and `offset` for pagination. Do not use legacy page, bare field filters, sort/order pairs, search or include parameters as PostgREST syntax.
+
+For application calls to generated CRUD, use the SDK and authentication guidance in [api-client](../api-client/SKILL.md). Use the provisioned service API key from server clients. Keep it out of browser code and route service-key calls through an authenticated backend proxy that enforces authorization and tenant scope. Apso Cloud provisions service authentication. Do not manually configure `APSO_API_KEY` on the hosted service. Local and self-hosted settings are separate, and end-user Bearer auth remains available where configured.
 
 ## Adding Custom Endpoints
 

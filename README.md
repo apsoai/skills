@@ -62,12 +62,14 @@ Cowork installs from an uploaded zip don't auto-update — re-zip `plugins/apso/
     └── apso/                         # The Apso plugin
         ├── .claude-plugin/plugin.json
         ├── .mcp.json                 # Apso MCP server (connector)
-        ├── skills/                   # 16 skills (data / api / auth / integrations)
+        ├── skills/                   # 17 skills (data / api / auth / integrations)
         ├── references/               # schema guide + architecture (distribution model, taxonomy)
         └── README.md                 # Plugin docs + skill list
 ```
 
 See [`plugins/apso/README.md`](plugins/apso/README.md) for the full skill and tool list, and [`EVALS.md`](EVALS.md) for running the evals.
+
+Use [api-client](plugins/apso/skills/api-client/SKILL.md) to connect server workers and browser backend proxies to generated Apso APIs with the SDK.
 
 ## Powered By
 
