@@ -89,7 +89,7 @@ if (!res.ok) throw new Error(`Apso ${res.status}: ${await res.text()}`);
 
 ## Custom routes
 
-Call a hand-written route in `src/extensions/` with `fetch` or `apso.post('/Projects/42/archive', {})`. Its path and parameters are what the controller declares, so PostgREST syntax does not apply. See the `custom-endpoints` skill to write one.
+Call a hand-written route in `src/extensions/` with `fetch`. Its path and query parameters are what the controller declares, so PostgREST syntax does not apply. Do not use `apso.get(path, params)` for custom routes: it encodes `params` as PostgREST filters (`batchId=eq.123`), sends `X-Crud-Dialect: postgrest`, and accepts no per-request headers or `RequestInit` options such as Next.js `cache: 'no-store'`. See the `custom-endpoints` skill to write one.
 
 ## Credentials
 
