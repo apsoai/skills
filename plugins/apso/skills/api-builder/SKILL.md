@@ -103,11 +103,15 @@ For each entity, you get:
 
 ### Query Parameters
 
-- `?page=1&limit=10` — Pagination
-- `?sort=created_at&order=desc` — Sorting
-- `?status=active` — Field filtering
-- `?search=keyword` — Full-text search
-- `?include=organization,user` — Eager load relations
+Lists accept PostgREST syntax:
+
+- `?limit=10&offset=20` — Pagination
+- `?order=created_at.desc` — Sorting
+- `?status=eq.active` — Field filtering
+- `?title=ilike.*keyword*` — Text search on a column
+- `?select=*,organization(*)` — Load a relation
+
+To call the API from an app, worker or frontend, use the `api-client` skill. It covers `@apso/sdk`, exact route names and API keys.
 
 ## Adding Custom Endpoints
 

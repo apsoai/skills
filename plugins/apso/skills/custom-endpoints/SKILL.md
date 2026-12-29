@@ -6,7 +6,7 @@ description: Add custom business logic endpoints beyond generated CRUD, or repla
 
 # Custom Endpoints
 
-Add business logic beyond generated CRUD. Nest adapters (controllers, modules and the providers they call) go in `src/extensions/`. Framework-free business logic and ports go in `src/domain/`. Both survive code regeneration.
+Add business logic beyond generated CRUD. To call an Apso service from another app, use the `api-client` skill. Nest adapters (controllers, modules and the providers they call) go in `src/extensions/`. Framework-free business logic and ports go in `src/domain/`. Both survive code regeneration.
 
 ## How Extensions Work
 
