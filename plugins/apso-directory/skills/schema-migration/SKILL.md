@@ -15,7 +15,7 @@ Use `schema-designer` for a new schema with no data. Use this skill as soon as t
 1. **The deploy only runs migration files you commit.** A TypeScript service's deploy runs `npm run db:migrate`, which executes `src/migrations/*-migration.ts`. With no migration file the deploy succeeds, changes nothing in the database, and the new code runs against the old tables.
 2. **`apso migrate` plans, then writes.** It compares the deployed `.apsorc` with the current one. Every change whose intent is ambiguous becomes a question in `.apso/migration-plan.json`. Once all are answered, it writes `src/migrations/<timestamp>-SchemaUpdate-migration.ts` (an Alembic revision for Python, a goose file for Go) plus `<same name>.plan.json` beside it, and tests it on a local PGlite copy of the deployed schema.
 3. **The same answers always give the same SQL.** You never write or patch SQL by hand. If the migration is wrong, change an answer and run it again.
-4. **The baseline is found for you.** The first time, pass the deployed schema with `--baseline deployed.apsorc` (`git show <deployed commit>:.apsorc > deployed.apsorc`, or `apso schema pull` into a scratch dir). After that, `apso migrate` starts from the schema the last planned migration produced.
+4. **The baseline is found for you.** The first time, pass the deployed schema with `--baseline deployed.apsorc` (`git show <deployed commit>:.apsorc > deployed.apsorc`). After that, `apso migrate` starts from the schema the last planned migration produced.
 5. **The schema changes before the new code deploys.** For a minute or two the old code runs against the new schema. See "Expand, then contract".
 
 ## Workflow

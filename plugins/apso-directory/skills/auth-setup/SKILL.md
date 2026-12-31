@@ -117,6 +117,7 @@ BETTER_AUTH_SECRET=YOUR_BETTER_AUTH_SECRET_MIN_32_CHARS
 BETTER_AUTH_URL=http://localhost:3001
 ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3003
 ```
+Load the real key from an environment variable. Never write it out or ask for it in chat.
 
 ### Step 5: Provision Database
 
@@ -170,13 +171,7 @@ If `providerId` is null or missing, login always fails.
 
 ## Frontend Integration
 
-Install BetterAuth in your frontend:
-
-```bash
-npm install better-auth @apso/better-auth-adapter@latest
-```
-
-Configure the auth client:
+Add `better-auth` and a pinned release of `@apso/better-auth-adapter` to your frontend project's dependencies, then configure the auth client:
 
 ```typescript
 import { betterAuth } from 'better-auth';

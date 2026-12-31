@@ -80,8 +80,7 @@ npm run start:dev    # NestJS server with hot reload
 # Health check
 curl http://localhost:3001/health
 
-# OpenAPI docs
-open http://localhost:3001/api/docs
+# OpenAPI docs are served at http://localhost:3001/api/docs
 
 # Test CRUD
 curl http://localhost:3001/{entities}
@@ -145,7 +144,7 @@ After the first deploy, every schema change also needs a committed migration fil
 
 ## Deployment
 
-Generated services include a `Dockerfile` and `docker-compose.yml` so you can self-host anywhere (or deploy via `apso deploy` if you use Apso Cloud). See the `deployment` skill for details.
+Generated services include a `Dockerfile` and `docker-compose.yml` so you can self-host anywhere. See the `deployment` skill for details.
 
 ## Supported Languages
 
