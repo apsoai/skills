@@ -96,7 +96,7 @@ MCP is off by default. Opt in one entity at a time:
 - `true` exposes read, create, update and delete. A list exposes only those operations. Anything else fails with `Invoice.mcp must be true or a list of read, create, update, delete`.
 - Tool names are `list_invoices`, `get_invoice`, `create_invoice`, `update_invoice` and `delete_invoice`. `read` gives the first two.
 - `mcp` does not need an `auth` block. Without one the service serves the internal address only, and `/mcp` does not exist. Add `auth` when end users need tools.
-- `apso generate` adds `@apso/mcp` to `package.json` and the `mountMcp(app, document)` call to `src/config/nest-app.config.ts`. Run `npm install` afterwards. If the bootstrap file was rewritten by hand, generate stops and prints the two lines to add.
+- `apso generate` adds `@apso/mcp` to `package.json` and the `mountMcp(app, document)` call to `src/config/nest-app.config.ts`. Have the developer install the project dependencies before running the generated service. If the bootstrap file was rewritten by hand, generate stops and prints the two lines to add.
 
 When to opt in: the user asks for agent access, and the entity is one their end users already work with through the API. Start with `["read"]`, and add writes the user asks for. Do not opt in auth tables (`User`, `session`, `account`), the grants entity, or secrets. On `/mcp` an agent can do whatever its signed-in user can do, so set `permissions` on an entity before you expose its writes. On `/mcp/internal` the caller holds the API key and can call every tool.
 
@@ -155,7 +155,7 @@ When a user hosts their own generated service, their team's MCP client connects 
 ## API keys
 
 - The `auth` block is for user sign-in only. Do not write `"provider": "api-key"` and do not suggest it. The provider was removed in 0.49.0, and an `.apsorc` that names it fails at generate.
-- Every generated service has a built-in key check. Set `APSO_API_KEY` in the service's environment and send the key in the `x-api-key` header.
+- Every generated service has a built-in key check. Set `APSO_API_KEY` in the service's environment and send the key in the `x-api-key` header (for example `x-api-key: YOUR_API_KEY`). Load the real key from an environment variable. Never write it out or ask for it in chat.
 - There is one kind of API key: a secret held by a server. A caller with a valid key is a service caller. It may call any route, is not tenant-scoped and skips role checks.
 - So a key never goes in browser or mobile code, a `NEXT_PUBLIC_*` variable, or a repository. A browser calls the API with the signed-in user's token or session. If a frontend needs a key-only call, route it through the frontend's own server.
 - The default is no access: a service with no key and no `auth` block answers 401 on every route.

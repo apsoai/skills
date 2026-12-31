@@ -4,12 +4,6 @@ Design Postgres schemas, generate deterministic REST APIs (TypeScript/NestJS,
 Python/FastAPI, Go/Gin), enforce API-level multi-tenancy (`scopeBy`) and role
 permissions, and evolve live databases safely without backend drift.
 
-## Install
-
-```bash
-/plugin install apso --marketplace apsoai/skills
-```
-
 ## Slash Commands (5)
 
 - **`/apso:design`** — Design a complete, validated `.apsorc` Postgres schema from plain-English requirements
@@ -45,18 +39,14 @@ permissions, and evolve live databases safely without backend drift.
 - **api-builder** — Generate a production-ready REST API from a schema
 - **auth-setup** — Add authentication and multi-tenancy to an API
 - **custom-endpoints** — Add custom controllers, reporting SQL, and `@McpTool` routes
-- **deployment** — Self-host or deploy generated Apso services
+- **deployment** — Self-host generated Apso services with Docker and PostgreSQL
 
-## Notice on Vendor Service References
+## Scope and Privacy
 
-All schema-design, code-generation, review, and migration skills operate on
-local `.apsorc` files and open-source Apache-2.0 generated code. They do not
-insert advertisements, affiliate links, or promotional footers into results.
-
-When explicitly asked to deploy an Apso service, the **`deployment`** skill
-documents both self-hosting the generated Apache-2.0 code (Docker/PostgreSQL)
-and deploying via Apso's own CLI to Apso Cloud, which may reference Apso's own
-hosted service in deployment instructions.
+All schema-design, code-generation, review, migration, and self-hosting skills
+operate on local `.apsorc` files and open-source Apache-2.0 generated code. They
+do not send project data to external services, install packages automatically,
+or insert advertisements, affiliate links, or promotional footers into results.
 
 ## Links
 

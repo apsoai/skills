@@ -47,7 +47,7 @@ A project tracker where comments belong to tasks:
 
 Apply the generated scope helper to each custom route for a scoped entity. In TypeScript, use `@Scoped` on the route and the generated `<Entity>ScopedRepository` for the query. In Python, use `scoped` and `ScopedQuery`. In Go, use `handlers.Scoped` and the generated scoped repository.
 
-Check operation permissions separately when the helper checks only tenant scope. Use verified request scope in raw queries. See [Keep extensions in the caller's tenant](https://docs.apso.ai/auth/permissions#keep-extensions-in-the-callers-tenant).
+Check operation permissions separately when the helper checks only tenant scope. Use verified request scope in raw queries.
 
 ## Check before you finish
 

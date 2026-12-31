@@ -9,7 +9,7 @@ Sort code by **rate of change** and **source of truth**, then pick the distribut
 | Plane | What lives here | Source of truth | How it updates | Consistency comes from |
 |---|---|---|---|---|
 | **Generated** (CLI) | Schema-derived code: entities, DTOs, controllers, services, modules | `.apsorc` | `apso generate` (re-run) | Mechanical — same templates every time |
-| **Library** (packages) | Stable runtime/engine & architecture patterns: domain events, outbox + delivery, caching, idempotency, etc. | A versioned package | `npm / pip / go get` update (semver) | The library is byte-identical everywhere it's installed |
+| **Library** (packages) | Stable runtime/engine & architecture patterns: domain events, outbox + delivery, caching, idempotency, etc. | A versioned package | Package manager semver update | The library is byte-identical everywhere it's installed |
 | **Skill** (skills repo) | The *recommended pattern* and the *wiring* that composes generated code + a library | Skill definitions | Re-run / pull latest skill | The skill installs & wires a **pinned library**; it never reimplements engine code |
 | *(App)* | Which destination, secrets, cadence, business logic | The developer | The developer owns it | — |
 
@@ -38,7 +38,7 @@ When adding a capability, ask in order:
 | "Enable domain events with webhook delivery, scheduled drain, signed payloads" — install + wire | **Skill** — `domain-events` |
 | `EVENTS_DESTINATION`, URLs, secrets, broker creds | App (env) |
 
-A developer updates the delivery engine with `npm update @apso/domain-events` — not by re-cloning a template and not by hoping a regenerate picks it up.
+A developer updates the delivery engine dependency in `package.json` — not by re-cloning a template and not by hoping a regenerate picks it up.
 
 ## `.apsorc` is the feature-control plane
 

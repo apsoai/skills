@@ -10,16 +10,12 @@
 ### Project Lifecycle
 
 ```bash
-apso init                              # Create new project or clone existing
 apso init --name my-app --language typescript --skip-platform
 apso generate                          # Generate code from .apsorc schema
 apso generate --language typescript    # Specify language explicitly
 apso generate --skip-format            # Skip prettier formatting
 apso dev                               # Start local dev server (Docker Compose)
 apso dev --build --detach              # Rebuild images, run in background
-apso deploy                            # Deploy to Apso platform
-apso deploy --yes --skip-migrate       # Skip confirmation and migration check
-apso deploy --no-wait                  # Trigger without waiting for completion
 ```
 
 ### Schema Management
@@ -28,26 +24,8 @@ apso deploy --no-wait                  # Trigger without waiting for completion
 apso migrate generate --baseline deployed.apsorc   # TypeORM migration from the deployed schema (TypeScript)
 apso migrate verify --baseline deployed.apsorc --migration <file> --seed seed.sql   # Run it on seeded rows, check data loss and drift
 apso migrate --sql            # Print the DDL for the current .apsorc
-apso schema validate          # Validate local .apsorc
-apso schema validate --local  # Skip server-side validation
-apso schema diff              # Diff local vs remote schema
-apso schema push              # Push local schema to platform
-apso schema pull              # Pull remote schema to local .apsorc
-```
-
-### Authentication and Linking
-
-```bash
-apso login                    # Authenticate with Apso platform
-apso logout                   # Sign out
-apso whoami                   # Display current user info
-apso link                     # Link project to a platform service
-apso unlink                   # Remove platform link
-apso projects                 # List services in a workspace
-apso status                   # Show service and build status
-apso logs                     # View build logs
-apso open                     # Open service dashboard in browser
-apso config                   # View or modify CLI configuration
+apso schema validate --local  # Validate local .apsorc
+apso schema lint              # Lint local .apsorc
 ```
 
 ### Installation
@@ -130,7 +108,7 @@ The `.apsorc` file is a JSON file in the project root. The CLI finds it by searc
 
 Set `appendOnly: true` for audit logs, signed records, and ledger entries. Keep `created_at` and omit `updated_at`. Keep `scopeBy` and the direct tenant column on each tenant-owned entity.
 
-Run `apso schema validate` and `apso schema lint`. Lint accepts an append-only entity without `updated_at`. It warns if you set `"updated_at": true`. For SQL-level protection, give the runtime role read and insert privileges on the table. See [Create a write-once entity](https://docs.apso.ai/schema/entities#create-a-write-once-entity).
+Run `apso schema validate --local` and `apso schema lint`. Lint accepts an append-only entity without `updated_at`. It warns if you set `"updated_at": true`. For SQL-level protection, give the runtime role read and insert privileges on the table.
 
 ### ScopeBy
 
@@ -187,9 +165,9 @@ Every value is a column on the entity itself. Don't write a nested path such as 
 | `min`, `max` | `number` | _(none)_ | Inclusive bounds on `integer`, `float`, `decimal`, and `numeric`. |
 | `minLength`, `maxLength` | `integer` | _(none)_ | Length bounds on `text`, `varchar`, and `string`. |
 | `checkName` | `string` | Generated | Name of the database check for a field with one or more shorthands. |
-
-Field shorthands add database checks and validate create and update requests. Use a named entity `checks` entry for SQL rules that compare columns. Run `apso schema lint` to check column references. See [Add check constraints](https://docs.apso.ai/schema/entities#add-check-constraints).
 | `is_email` | `boolean` | `false` | Email validation hint. |
+
+Field shorthands add database checks and validate create and update requests. Use a named entity `checks` entry for SQL rules that compare columns. Run `apso schema lint` to check column references.
 
 ### Field Types
 
@@ -268,12 +246,12 @@ Relationships are defined in a separate top-level `relationships` array.
 | `bi_directional` | `boolean` | `true` for OneToMany/ManyToOne, `false` otherwise | Whether to generate inverse navigation. Self-references are always one-directional. |
 | `cascadeDelete` | `boolean` | `false` | CASCADE on delete. |
 | `cascadeInsert` | `boolean` | `false` | Create a child and a new parent in one REST request. Set it on the ManyToOne or its OneToMany inverse. |
-
-Enable `cascadeInsert` only for callers authorized to create both records. The child route authorizes both inserts. Use an existing parent if that parent has tenant scope or permissions. See [Create a child and a new parent](https://docs.apso.ai/schema/relationships#create-a-child-and-a-new-parent-in-one-request).
 | `index` | `boolean` | `false` | Index the FK column. |
 | `joinTableName` | `string` | _(auto)_ | Custom join table name for ManyToMany. |
 | `joinColumnName` | `string` | _(auto)_ | ManyToMany: custom FK column name in the join table. ManyToOne, OneToMany, OneToOne: the foreign key column's own name, such as `project_id`; the property stays `projectId`. TypeScript only for a foreign key. |
 | `inverseJoinColumnName` | `string` | _(auto)_ | Custom inverse FK column name in join table. |
+
+Enable `cascadeInsert` only for callers authorized to create both records. The child route authorizes both inserts. Use an existing parent if that parent has tenant scope or permissions.
 
 ### Relationship Types
 
@@ -536,7 +514,7 @@ A task management API with organizations, projects, and tasks:
 
 ## End-to-End Workflow
 
-### New Project (Offline)
+### New Project (Local)
 
 ```bash
 apso init --name my-api --language typescript --skip-platform
@@ -548,43 +526,20 @@ apso dev                    # Starts PostgreSQL + NestJS via Docker Compose
 # Swagger docs at http://localhost:3001/api/docs
 ```
 
-### New Project (Platform-Linked)
-
-```bash
-apso login
-apso init --name my-api --language typescript
-cd my-api
-# Edit .apsorc with your schema
-apso generate
-apso dev                    # Local development
-apso deploy                 # Push to GitHub and deploy to Apso Cloud
-apso status                 # Check deployment status
-apso open                   # Open dashboard in browser
-```
-
 ### Modify Existing Schema
 
 ```bash
 # Edit .apsorc (add entities, fields, relationships)
 apso generate               # Regenerate code
 apso migrate generate --baseline deployed.apsorc   # TypeORM writes src/migrations/<ts>-SchemaUpdate-migration.ts
-# Review and patch it, then verify on seeded rows (schema-migration skill)
+# Review and verify on seeded rows (schema-migration skill)
 apso migrate verify --baseline deployed.apsorc --migration src/migrations/<file> --seed seed.sql
-apso deploy                 # Runs the committed migrations, then deploys
 ```
 
-Once a service is deployed, the deploy only changes the database through committed migration files. TypeORM generates them, but its output drops data on type changes, fails on removed enum values, and builds a renamed entity as an empty table. See the `schema-migration` skill.
+Once a service is deployed, database changes should be applied through committed migration files. See the `schema-migration` skill.
 
 ---
 
-## Template Repositories
+## Supported Targets
 
-`apso init` clones from these templates:
-
-| Language | Repository |
-|----------|-----------|
-| TypeScript | `https://github.com/apsoai/service-template.git` |
-| Python | `https://github.com/apsoai/service-template-python.git` |
-| Go | `https://github.com/apsoai/service-template-go.git` |
-
-TypeScript is the primary and fully supported language. Python and Go are in development.
+TypeScript (NestJS + TypeORM) is the primary and fully supported target. Python (FastAPI + SQLAlchemy) and Go (Gin + GORM) are in development.

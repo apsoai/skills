@@ -1,7 +1,7 @@
 ---
 name: domain-events
 category: integrations
-description: "Add reliable event emission to a service — transactional outbox, CRUD-lifecycle events, semantic transition events, and config-selected delivery (webhook/Kafka/SQS/EventBridge). Installs and wires the `@apso/domain-events` library. Triggers on \"emit events\", \"event triggering\", \"domain events\", \"publish events on change\", \"transactional outbox\", \"webhook events\", \"no silent writes\"."
+description: "Add reliable event emission to a service — transactional outbox, CRUD-lifecycle events, semantic transition events, and config-selected delivery (webhook/Kafka/SQS/EventBridge). Wires the `@apso/domain-events` package. Triggers on \"emit events\", \"event triggering\", \"domain events\", \"publish events on change\", \"transactional outbox\", \"webhook events\", \"no silent writes\"."
 ---
 
 # Domain Events
@@ -15,11 +15,11 @@ covers both. The mechanism is language-agnostic; the worked example is TypeScrip
 TypeORM (the reference Apso target). Python/SQLAlchemy and Go/GORM mirror it — see Related Work.
 
 > **The durable spine + delivery is a LIBRARY, not generated code.** The engine ships as
-> [`@apso/domain-events`](https://github.com/apsoai/apso-packages) (per the [Apso Distribution
+> `@apso/domain-events` (per the [Apso Distribution
 > Model](../../references/architecture/distribution-model.md)). Opting an entity into
 > `emitEvents` in `.apsorc` makes the CLI emit a tiny **manifest** of opted-in entities
-> (`autogen/events/event-emitting.entities.ts`); you `npm install @apso/domain-events@^0.1.0` and
-> wire `DomainEventsModule.forRoot({ entities })`. **This skill installs + wires the library
+> (`autogen/events/event-emitting.entities.ts`); add `@apso/domain-events` to your project's dependencies and
+> wire `DomainEventsModule.forRoot({ entities })`. **This skill wires the library
 > — it never reimplements the engine** (the library is the consistency anchor). Your job is
 > the *contract* (the mapper) and *semantic* events; delivery is env config. Steps 2–5 are the
 > conceptual model behind the library — read them to understand it; Step 7 is what you actually do.
@@ -172,7 +172,7 @@ You normally don't write delivery code — pick a destination via env and set it
 ### Step 6: Where things live
 
 - The **engine** (subscriber, relay, adapters, poller) lives in `@apso/domain-events`
-  (node_modules) — updated via `npm update`, not regeneration.
+  (as a versioned project dependency) — updated through dependency updates, not regeneration.
 - The CLI generates only the **manifest** (`autogen/events/event-emitting.entities.ts`) from
   your `.apsorc` `emitEvents` flags.
 - **Your code** owns: the `forRoot(...)` wiring, the mapper override (contract), explicit
@@ -195,7 +195,7 @@ You normally don't write delivery code — pick a destination via env and set it
 2. **Generate the manifest** — `apso generate` writes `src/autogen/events/event-emitting.entities.ts`
    exporting `EVENT_EMITTING_ENTITIES` (the opted-in entity classes). No engine code is generated.
 
-3. **Install the library** — `npm install @apso/domain-events@^0.1.0` (current published version; the caret takes patch releases).
+3. **Add the library dependency** — add `@apso/domain-events` (pinned to a published release such as `^0.1.0`) to your project's `package.json` dependencies.
 
 4. **Wire it** — in your app module:
    ```typescript
@@ -212,9 +212,10 @@ You normally don't write delivery code — pick a destination via env and set it
    ```
    Optionally pass `{ mapper: MyMapper, pollIntervalMs: 5000 }`.
 
-5. **Configure delivery (env)** — e.g. `EVENTS_DESTINATION=webhook`, `EVENTS_WEBHOOK_URL=…`,
-   `EVENTS_WEBHOOK_SECRET=whsec_…` (webhook needs no extra dependency; Kafka/SQS/EventBridge
+5. **Configure delivery (env)** — e.g. `EVENTS_DESTINATION=webhook`, `EVENTS_WEBHOOK_URL=YOUR_WEBHOOK_URL`,
+   `EVENTS_WEBHOOK_SECRET=YOUR_WEBHOOK_SECRET` (webhook needs no extra dependency; Kafka/SQS/EventBridge
    pull their client lib only when activated).
+   Load the real key from an environment variable. Never write it out or ask for it in chat.
 
 6. **Customize the contract** — provide your own `DomainEventMapper` (Step 4) and emit
    **semantic events** (Step 3) from business code via the active transaction's manager.
@@ -230,13 +231,13 @@ the semantic events.**
 - **Override the mapper** to set your public taxonomy + payload — never leak internal/vendor shapes.
 - **Delivery is env config** (`EVENTS_DESTINATION`), not code.
 - **Document the raw-query bypass**; register per DataSource if multiple.
-- **Install + wire the library — never hand-reimplement the engine.**
+- **Wire the library — never hand-reimplement the engine.**
 
 ## Related Work
 
-- **`@apso/domain-events`** (TypeScript) — the engine this skill installs: [apsoai/apso-packages](https://github.com/apsoai/apso-packages) (`typescript/packages/domain-events`).
-- **CLI manifest** — `apso generate` emits `EVENT_EMITTING_ENTITIES` instead of the engine ([apsoai/cli#91](https://github.com/apsoai/cli/issues/91)). Supersedes the earlier generated-engine approach (cli#79/#80).
-- **Python / SQLAlchemy** and **Go / GORM** — sibling libraries in the same monorepo (`python/packages/domain-events`, `go/domainevents`); same contract, language-idiomatic same-txn hooks. Tracked at apsoai/cli#81 / #82.
+- **`@apso/domain-events`** (TypeScript) — the engine library this skill wires (`typescript/packages/domain-events`).
+- **CLI manifest** — `apso generate` emits `EVENT_EMITTING_ENTITIES` instead of generating engine code.
+- **Python / SQLAlchemy** and **Go / GORM** — sibling libraries (`python/packages/domain-events`, `go/domainevents`) with the same contract and language-idiomatic same-txn hooks.
 - Architecture rationale: [Apso Distribution Model](../../references/architecture/distribution-model.md).
 
 ## Related Skills
